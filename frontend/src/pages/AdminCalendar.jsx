@@ -35,9 +35,11 @@ export default function AdminCalendar() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
+  const [vistaModo, setVistaModo] = useState(null); // 'mobile' | 'timeline' | null
   const [calendarApi, setCalendarApi] = useState(null);
   const role = localStorage.getItem("auth_role");
   const readOnly = role === "calendar" || role === "equipo";
+  const modoActual = vistaModo !== null ? vistaModo : (isMobile ? "mobile" : "timeline");
 
   // Lazy loading: registrar desde qué fecha se cargó el historial
   // null = nunca se cargó historial (sólo datos actuales+futuro)
@@ -598,13 +600,71 @@ export default function AdminCalendar() {
         </button>
       )}
 
-      {isMobile ? (
+      {/* Selector de modo para pantallas móviles */}
+      {isMobile && (
+        <div
+          className="hide-on-print"
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            background: "#f1f5f9",
+            padding: "4px",
+            borderRadius: "10px",
+            margin: "8px 14px 4px",
+            gap: 4,
+            boxShadow: "inset 0 1px 2px rgba(0,0,0,0.05)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setVistaModo("mobile")}
+            style={{
+              flex: 1,
+              padding: "7px 12px",
+              borderRadius: "8px",
+              border: "none",
+              fontWeight: modoActual === "mobile" ? 700 : 500,
+              background: modoActual === "mobile" ? "#0ea5e9" : "transparent",
+              color: modoActual === "mobile" ? "white" : "#475569",
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              boxShadow: modoActual === "mobile" ? "0 2px 6px rgba(14,165,233,0.3)" : "none",
+              transition: "all 0.15s ease",
+            }}
+          >
+            📱 Vista Diaria
+          </button>
+          <button
+            type="button"
+            onClick={() => setVistaModo("timeline")}
+            style={{
+              flex: 1,
+              padding: "7px 12px",
+              borderRadius: "8px",
+              border: "none",
+              fontWeight: modoActual === "timeline" ? 700 : 500,
+              background: modoActual === "timeline" ? "#0ea5e9" : "transparent",
+              color: modoActual === "timeline" ? "white" : "#475569",
+              fontSize: "0.85rem",
+              cursor: "pointer",
+              boxShadow: modoActual === "timeline" ? "0 2px 6px rgba(14,165,233,0.3)" : "none",
+              transition: "all 0.15s ease",
+            }}
+          >
+            🖥️ Grilla Timeline
+          </button>
+        </div>
+      )}
+
+      {modoActual === "mobile" ? (
         <MobileDayView 
           resources={filteredResources} 
           events={events} 
           loading={loading} 
           initialDate={targetDate}
           filtroServicio={filtroServicio}
+          readOnly={readOnly}
+          onRecargar={cargar}
         />
       ) : (
         <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>

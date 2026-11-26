@@ -211,7 +211,7 @@ export default function PortalEmpresa() {
             )}
             {isMobile ? (
                 <div style={{ flex: 1, minHeight: 0 }}>
-                    <MobileDayView resources={data.resources} events={portalEvents} loading={loading} />
+                    <MobileDayView resources={data.resources} events={portalEvents} loading={loading} readOnly={true} />
                 </div>
             ) : (
                 <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
