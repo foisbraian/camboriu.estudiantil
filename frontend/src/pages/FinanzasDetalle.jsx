@@ -137,6 +137,8 @@ export default function FinanzasDetalle() {
         nota: "",
     });
 
+    const [pagoAEditar, setPagoAEditar] = useState(null);
+
     const getServicioMoneda = (sKey) => {
         try {
             const map = typeof configForm.servicios_monedas === "string" 
@@ -421,6 +423,40 @@ export default function FinanzasDetalle() {
         if (!window.confirm("¿Eliminar este pago?")) return;
         await api.delete(`/finanzas/pagos/${pagoId}`);
         cargarTodo();
+    }
+
+    function iniciarEdicionPago(pago) {
+        setPagoAEditar({
+            id: pago.id,
+            monto: pago.monto,
+            moneda: pago.moneda || "USD",
+            tasa_cambio: pago.tasa_cambio || tasaEmpresa,
+            fecha: pago.fecha,
+            metodo: pago.metodo || "Transferencia",
+            nota: pago.nota || ""
+        });
+    }
+
+    async function guardarEdicionPago(e) {
+        e.preventDefault();
+        if (!pagoAEditar) return;
+        try {
+            const tasa = Number(pagoAEditar.tasa_cambio) > 0 ? Number(pagoAEditar.tasa_cambio) : (Number(configForm.tasa_cambio) || 5.3);
+            await api.put(`/finanzas/pagos/${pagoAEditar.id}`, {
+                monto: Number(pagoAEditar.monto),
+                moneda: pagoAEditar.moneda || "USD",
+                tasa_cambio: tasa,
+                fecha: pagoAEditar.fecha,
+                metodo: pagoAEditar.metodo,
+                nota: pagoAEditar.nota
+            });
+            setPagoAEditar(null);
+            alert("Pago actualizado con éxito");
+            cargarTodo();
+        } catch (err) {
+            console.error("Error al actualizar pago:", err);
+            alert("Error al actualizar pago: " + (err.response?.data?.detail || err.message));
+        }
     }
 
     async function guardarPagantesFinales(grupoId, servicioKey) {
@@ -1228,8 +1264,38 @@ export default function FinanzasDetalle() {
                                         </td>
                                         <td style={{ padding: 12 }}>{p.metodo}</td>
                                         <td style={{ padding: 12, color: "#64748b", fontSize: "0.85rem" }}>{p.nota}</td>
-                                        <td style={{ padding: 12, textAlign: "right" }}>
-                                            <button onClick={() => eliminarPago(p.id)} style={{ color: "#ef4444", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>Eliminar</button>
+                                        <td style={{ padding: 12, textAlign: "right", whiteSpace: "nowrap" }}>
+                                            <button
+                                                onClick={() => iniciarEdicionPago(p)}
+                                                style={{
+                                                    color: "#2563eb",
+                                                    background: "#eff6ff",
+                                                    border: "1px solid #bfdbfe",
+                                                    borderRadius: 6,
+                                                    padding: "5px 10px",
+                                                    marginRight: 8,
+                                                    cursor: "pointer",
+                                                    fontWeight: 600,
+                                                    fontSize: "0.82rem"
+                                                }}
+                                            >
+                                                ✏️ Editar
+                                            </button>
+                                            <button
+                                                onClick={() => eliminarPago(p.id)}
+                                                style={{
+                                                    color: "#ef4444",
+                                                    background: "#fef2f2",
+                                                    border: "1px solid #fecaca",
+                                                    borderRadius: 6,
+                                                    padding: "5px 10px",
+                                                    cursor: "pointer",
+                                                    fontWeight: 600,
+                                                    fontSize: "0.82rem"
+                                                }}
+                                            >
+                                                🗑️ Eliminar
+                                            </button>
                                         </td>
                                     </tr>
                                 );
@@ -1238,6 +1304,152 @@ export default function FinanzasDetalle() {
                     </table>
                 )}
             </div>
+
+            {/* MODAL EDITAR PAGO */}
+            {pagoAEditar && (
+                <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+                    <div style={{ background: "white", padding: 30, borderRadius: 12, width: "90%", maxWidth: 520, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, borderBottom: "1px solid #e2e8f0", paddingBottom: 12 }}>
+                            <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, color: "#0f172a" }}>
+                                ✏️ Editar Pago #{pagoAEditar.id}
+                            </h3>
+                            <button
+                                onClick={() => setPagoAEditar(null)}
+                                style={{ background: "none", border: "none", fontSize: "1.5rem", cursor: "pointer", color: "#64748b" }}
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <form onSubmit={guardarEdicionPago} style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 12 }}>
+                                <div>
+                                    <label style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 700, display: "block", marginBottom: 6 }}>
+                                        Monto Recibido:
+                                    </label>
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        value={pagoAEditar.monto ?? ""}
+                                        onChange={e => setPagoAEditar({ ...pagoAEditar, monto: parseDecimal(e.target.value) })}
+                                        required
+                                        style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #cbd5e1", boxSizing: "border-box", fontWeight: 700, fontSize: "1.05rem" }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 700, display: "block", marginBottom: 6 }}>
+                                        Moneda del Pago:
+                                    </label>
+                                    <select
+                                        value={pagoAEditar.moneda || "USD"}
+                                        onChange={e => {
+                                            const nuevaMoneda = e.target.value;
+                                            setPagoAEditar({
+                                                ...pagoAEditar,
+                                                moneda: nuevaMoneda,
+                                                tasa_cambio: (nuevaMoneda === "BRL" && (!pagoAEditar.tasa_cambio || Number(pagoAEditar.tasa_cambio) <= 1))
+                                                    ? tasaEmpresa
+                                                    : (pagoAEditar.tasa_cambio || tasaEmpresa)
+                                            });
+                                        }}
+                                        style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #cbd5e1", boxSizing: "border-box", background: "white", fontWeight: 700 }}
+                                    >
+                                        <option value="USD">USD (US$ Dólares)</option>
+                                        <option value="BRL">BRL (R$ Reales)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {pagoAEditar.moneda === "BRL" && (
+                                <div style={{ padding: 12, background: "#f0fdf4", borderRadius: 8, border: "1px solid #bbf7d0" }}>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                                        <label style={{ fontSize: "0.8rem", color: "#166534", fontWeight: 700 }}>
+                                            Tasa de cambio para este pago:
+                                        </label>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                            <span style={{ fontSize: "0.8rem", color: "#166534", fontWeight: 600 }}>1 USD =</span>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                value={pagoAEditar.tasa_cambio ?? tasaEmpresa}
+                                                onChange={e => setPagoAEditar({ ...pagoAEditar, tasa_cambio: parseDecimal(e.target.value) })}
+                                                style={{ width: 70, padding: "6px 8px", borderRadius: 4, border: "1px solid #86efac", fontWeight: 700, textAlign: "center" }}
+                                            />
+                                        </div>
+                                    </div>
+                                    {Number(pagoAEditar.monto) > 0 && (
+                                        <div style={{ marginTop: 8, fontSize: "0.9rem", color: "#15803d", fontWeight: 700 }}>
+                                            💰 Cierra la cuenta como: US$ {(Number(pagoAEditar.monto) / (Number(pagoAEditar.tasa_cambio) > 0 ? Number(pagoAEditar.tasa_cambio) : tasaEmpresa)).toFixed(2)}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                                <div>
+                                    <label style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 700, display: "block", marginBottom: 6 }}>
+                                        Fecha del Pago:
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={pagoAEditar.fecha || ""}
+                                        onChange={e => setPagoAEditar({ ...pagoAEditar, fecha: e.target.value })}
+                                        required
+                                        style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #cbd5e1", boxSizing: "border-box" }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 700, display: "block", marginBottom: 6 }}>
+                                        Método:
+                                    </label>
+                                    <select
+                                        value={pagoAEditar.metodo || "Transferencia"}
+                                        onChange={e => setPagoAEditar({ ...pagoAEditar, metodo: e.target.value })}
+                                        style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #cbd5e1", boxSizing: "border-box", background: "white" }}
+                                    >
+                                        <option>Transferencia</option>
+                                        <option>Pix</option>
+                                        <option>Efectivo</option>
+                                        <option>Cheque</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label style={{ fontSize: "0.8rem", color: "#475569", fontWeight: 700, display: "block", marginBottom: 6 }}>
+                                    Nota / Observación:
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Nota / Observación (ej: Depósito bancario, seña, etc.)"
+                                    value={pagoAEditar.nota || ""}
+                                    onChange={e => setPagoAEditar({ ...pagoAEditar, nota: e.target.value })}
+                                    style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #cbd5e1", boxSizing: "border-box" }}
+                                />
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 15, paddingTop: 15, borderTop: "1px solid #e2e8f0" }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setPagoAEditar(null)}
+                                    style={{ padding: "10px 18px", background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, cursor: "pointer", fontWeight: 600, color: "#475569" }}
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    style={{ padding: "10px 20px", background: "#2563eb", color: "white", border: "none", borderRadius: 8, cursor: "pointer", fontWeight: 700 }}
+                                >
+                                    💾 Guardar Cambios
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL DETALLE GRUPO / VOUCHERS */}
             {grupoDetalle && (

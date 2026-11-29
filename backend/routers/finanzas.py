@@ -212,6 +212,32 @@ def create_pago(pago: schemas.PagoCreate, db: Session = Depends(get_db)):
     db.refresh(nuevo_pago)
     return nuevo_pago
 
+@router.put("/pagos/{pago_id}", response_model=schemas.PagoOut)
+def update_pago(pago_id: int, pago_update: schemas.PagoUpdate, db: Session = Depends(get_db)):
+    pago = db.query(models.Pago).filter(models.Pago.id == pago_id).first()
+    if not pago:
+        raise HTTPException(404, "Pago no encontrado")
+
+    config = db.query(models.FinanzasEmpresa).filter(models.FinanzasEmpresa.empresa_id == pago.empresa_id).first()
+    tasa_def = float(config.tasa_cambio) if (config and config.tasa_cambio and config.tasa_cambio > 0) else 5.3
+    moneda_liq = getattr(config, "moneda_liquidacion", None) or (config.moneda if config and config.moneda and config.moneda != "ARS" else "USD") if config else "USD"
+
+    update_data = pago_update.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(pago, field, value)
+
+    if not pago.moneda:
+        pago.moneda = "USD"
+    if not pago.tasa_cambio or pago.tasa_cambio <= 0:
+        pago.tasa_cambio = tasa_def
+
+    if "monto_convertido" not in update_data or update_data["monto_convertido"] is None:
+        pago.monto_convertido = convertir_moneda(pago.monto, pago.moneda, moneda_liq, pago.tasa_cambio)
+
+    db.commit()
+    db.refresh(pago)
+    return pago
+
 @router.delete("/pagos/{pago_id}")
 def delete_pago(pago_id: int, db: Session = Depends(get_db)):
     pago = db.query(models.Pago).filter(models.Pago.id == pago_id).first()

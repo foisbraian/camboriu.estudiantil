@@ -261,6 +261,15 @@ class PagoCreate(BaseModel):
     tasa_cambio: Optional[float] = 5.3
     monto_convertido: Optional[float] = None
 
+class PagoUpdate(BaseModel):
+    monto: Optional[float] = None
+    fecha: Optional[date] = None
+    metodo: Optional[str] = None
+    nota: Optional[str] = None
+    moneda: Optional[str] = None
+    tasa_cambio: Optional[float] = None
+    monto_convertido: Optional[float] = None
+
 class PagoOut(PagoCreate):
     id: int
     class Config:
