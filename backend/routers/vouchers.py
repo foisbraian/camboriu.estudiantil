@@ -1,5 +1,6 @@
 import os
 import tempfile
+import textwrap
 
 from fastapi import APIRouter, Depends, HTTPException, Response, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
@@ -13,6 +14,7 @@ import io
 from datetime import datetime, date, time, timedelta
 from zoneinfo import ZoneInfo
 from typing import Optional
+from collections import defaultdict
 from PIL import Image, ImageDraw, ImageFont
 from openpyxl import Workbook
 
@@ -150,12 +152,460 @@ def obtener_pax_voucher(asignacion: models.Asignacion) -> int:
 
     return grupo.cantidad_pax or 0
 
+
+def obtener_desglose_asignacion(asignacion: models.Asignacion) -> tuple[int, int, int]:
+    """Retorna (estudiantes/pax, padres, staff) para una asignación."""
+    es_opc = bool(getattr(asignacion, "es_opcional", False))
+    if es_opc:
+        return (obtener_pax_voucher(asignacion), 0, 0)
+    grupo = asignacion.grupo
+    if not grupo:
+        return (0, 0, 0)
+    return (
+        grupo.cantidad_estudiantes or 0,
+        grupo.cantidad_padres or 0,
+        grupo.cantidad_guias or 0,
+    )
+
+
+def obtener_comida_label(grupo: models.Grupo, evento: models.Evento) -> Optional[str]:
+    tipo_upper = (evento.tipo or "").upper()
+    nombre_lower = (evento.nombre or "").lower()
+    if tipo_upper == "PARQUE":
+        return "Con comida" if grupo.parque_con_comida else "Sin comida"
+    if tipo_upper == "CAMPAMENTO":
+        return "Con comida" if getattr(grupo, "campamento_con_comida", False) else "Sin comida"
+    if tipo_upper == "ZACARIAS":
+        return "Con comida" if getattr(grupo, "zacarias_con_comida", False) else "Sin comida"
+    if tipo_upper in {"POOL", "CASCATA"} or "cascata" in nombre_lower:
+        return "Con comida" if grupo.pool_con_comida else "Sin comida"
+    return None
+
+
+def construir_resumen_asignaciones(
+    asignaciones: list[models.Asignacion],
+    fecha_evento: models.FechaEvento,
+    empresa: models.Empresa,
+    db: Session,
+) -> dict:
+    """Agrega múltiples asignaciones de una empresa a un mismo FechaEvento en un resumen unificado."""
+    evento = fecha_evento.evento
+    grupo_ids = list({a.grupo_id for a in asignaciones if a.grupo_id})
+
+    notas_por_grupo = {}
+    if grupo_ids:
+        anotaciones = (
+            db.query(models.AnotacionGrupo)
+            .filter(models.AnotacionGrupo.grupo_id.in_(grupo_ids))
+            .all()
+        )
+        for an in anotaciones:
+            if an.notas_generales and an.notas_generales.strip():
+                notas_por_grupo[an.grupo_id] = an.notas_generales.strip()
+
+    horario_emp = (
+        db.query(models.HorarioEmpresa)
+        .filter(
+            models.HorarioEmpresa.empresa_id == empresa.id,
+            models.HorarioEmpresa.fecha_evento_id == fecha_evento.id,
+        )
+        .first()
+    )
+    horario_val = (
+        horario_emp.horario
+        if horario_emp and horario_emp.horario
+        else getattr(fecha_evento, "horario", None)
+    )
+    horario_nota = horario_emp.nota if horario_emp and horario_emp.nota else None
+
+    vistos: dict[tuple[int, bool], dict] = {}
+    for asig in asignaciones:
+        grupo = asig.grupo
+        if not grupo:
+            continue
+        es_opc = bool(getattr(asig, "es_opcional", False))
+        key = (grupo.id, es_opc)
+        if key in vistos:
+            vistos[key]["turnos"] += 1
+            continue
+
+        est, padres, staff = obtener_desglose_asignacion(asig)
+        comida_lbl = obtener_comida_label(grupo, evento)
+        vistos[key] = {
+            "grupo_id": grupo.id,
+            "nombre": grupo.nombre,
+            "pax": est,
+            "padres": padres,
+            "staff": staff,
+            "comida": comida_lbl,
+            "es_opcional": es_opc,
+            "notas": notas_por_grupo.get(grupo.id),
+            "turnos": 1,
+        }
+
+    grupos_detalle = sorted(vistos.values(), key=lambda g: (g["nombre"] or "").lower())
+
+    total_est = sum(g["pax"] for g in grupos_detalle)
+    total_padres = sum(g["padres"] for g in grupos_detalle)
+    total_staff = sum(g["staff"] for g in grupos_detalle)
+    all_opcional = bool(grupos_detalle) and all(g["es_opcional"] for g in grupos_detalle)
+    any_opcional = any(g["es_opcional"] for g in grupos_detalle)
+
+    comidas_unicas = {g["comida"] for g in grupos_detalle if g["comida"]}
+    if len(comidas_unicas) == 1:
+        comida_resumen = next(iter(comidas_unicas))
+    elif len(comidas_unicas) > 1:
+        comida_resumen = "Mixto (ver detalle)"
+    else:
+        comida_resumen = None
+
+    tematica_nombre = fecha_evento.tematica.nombre if fecha_evento.tematica else None
+    tematica_desc = (
+        fecha_evento.tematica.descripcion.strip()
+        if fecha_evento.tematica and fecha_evento.tematica.descripcion
+        else None
+    )
+    complejo_val = getattr(evento, "complejo", None)
+
+    desc_partes = []
+    if tematica_nombre:
+        tem_txt = f"Temática: {tematica_nombre}"
+        if tematica_desc:
+            tem_txt += f" ({tematica_desc})"
+        desc_partes.append(tem_txt)
+    if horario_val:
+        hor_txt = f"Horario: {horario_val}"
+        if horario_nota:
+            hor_txt += f" ({horario_nota})"
+        desc_partes.append(hor_txt)
+    if complejo_val:
+        desc_partes.append(f"Lugar: {complejo_val}")
+    if (evento.tipo or "").upper() == "DISCO":
+        if getattr(fecha_evento, "es_mix_evento", False):
+            desc_partes.append("Mix (pulsera)")
+        elif fecha_evento.con_alcohol:
+            desc_partes.append("Con alcohol")
+        else:
+            desc_partes.append("Sin alcohol")
+    if comida_resumen:
+        desc_partes.append(comida_resumen)
+    if any_opcional and not all_opcional:
+        desc_partes.append("Incluye opcionales")
+    elif all_opcional:
+        desc_partes.append("Opcional vendido")
+
+    if len(grupos_detalle) > 1:
+        partes_g = []
+        for g in grupos_detalle:
+            g_str = f"{g['nombre']} ({g['pax']} PAX, {g['padres']} Padres, {g['staff']} Staff"
+            if g["comida"]:
+                g_str += f", {g['comida']}"
+            if g["es_opcional"]:
+                g_str += ", Opcional"
+            g_str += ")"
+            partes_g.append(g_str)
+        desc_partes.append("Grupos: " + "; ".join(partes_g))
+
+    for g in grupos_detalle:
+        if g["notas"]:
+            prefijo = f"{g['nombre']}: " if len(grupos_detalle) > 1 else "Nota: "
+            desc_partes.append(f"{prefijo}{g['notas']}")
+
+    descripcion = " · ".join(desc_partes)
+    grupo_label = ", ".join(g["nombre"] for g in grupos_detalle)
+
+    return {
+        "total_estudiantes": total_est,
+        "total_padres": total_padres,
+        "total_staff": total_staff,
+        "grupos_detalle": grupos_detalle,
+        "grupo_label": grupo_label,
+        "comida": comida_resumen,
+        "horario": horario_val,
+        "horario_nota": horario_nota,
+        "tematica": tematica_nombre,
+        "tematica_descripcion": tematica_desc,
+        "complejo": complejo_val,
+        "es_opcional": all_opcional,
+        "descripcion": descripcion,
+    }
+
+
+def get_or_create_parent_voucher(empresa_id: int, fecha_evento_id: int, db: Session) -> models.Voucher:
+    voucher = (
+        db.query(models.Voucher)
+        .filter(
+            models.Voucher.empresa_id == empresa_id,
+            models.Voucher.fecha_evento_id == fecha_evento_id,
+            models.Voucher.asignacion_id.is_(None),
+            models.Voucher.usado == False,
+        )
+        .first()
+    )
+    if not voucher:
+        voucher = models.Voucher(
+            token=generate_unique_token(db),
+            empresa_id=empresa_id,
+            fecha_evento_id=fecha_evento_id,
+            asignacion_id=None,
+            usado=False,
+        )
+        db.add(voucher)
+        db.commit()
+        db.refresh(voucher)
+    return voucher
+
+
+def get_or_create_single_voucher(asignacion_id: int, db: Session) -> models.Voucher:
+    voucher = (
+        db.query(models.Voucher)
+        .filter(models.Voucher.asignacion_id == asignacion_id, models.Voucher.usado == False)
+        .first()
+    )
+    if not voucher:
+        voucher = (
+            db.query(models.Voucher)
+            .filter(models.Voucher.asignacion_id == asignacion_id)
+            .order_by(models.Voucher.id.desc())
+            .first()
+        )
+    if not voucher:
+        voucher = models.Voucher(
+            token=generate_unique_token(db),
+            asignacion_id=asignacion_id,
+            usado=False,
+        )
+        db.add(voucher)
+        db.commit()
+        db.refresh(voucher)
+    return voucher
+
+
+def _construir_vouchers_empresa_lista(
+    emp: models.Empresa,
+    grupos_a_procesar: list[models.Grupo],
+    servicios_permitidos: Optional[set[str]],
+    grupos_permitidos_ids: Optional[set[int]],
+    db: Session,
+    incluir_expirados: bool = False,
+) -> list[dict]:
+    from .finanzas import get_asignaciones_pagadas
+
+    try:
+        habilitados = get_asignaciones_pagadas(emp.id, db)
+    except Exception:
+        habilitados = {}
+
+    ayer = datetime.now(BALNEARIO_TZ).date() - timedelta(days=1)
+
+    # Agrupar asignaciones habilitadas por fecha_evento_id
+    por_fecha_evento: dict[int, list[models.Asignacion]] = defaultdict(list)
+    total_habilitadas_por_fe: dict[int, int] = defaultdict(int)
+
+    for g_all in emp.grupos:
+        for asig in g_all.asignaciones:
+            if not asig.fecha_evento or not asig.fecha_evento.evento:
+                continue
+            if not habilitados.get(asig.id, False):
+                continue
+            if not incluir_expirados and asig.fecha_evento.fecha and asig.fecha_evento.fecha < ayer:
+                continue
+            total_habilitadas_por_fe[asig.fecha_evento_id] += 1
+
+    for grupo in grupos_a_procesar:
+        for asig in grupo.asignaciones:
+            if not asig.fecha_evento:
+                continue
+            if not habilitados.get(asig.id, False):
+                continue
+            fecha_evento = asig.fecha_evento
+            evento = fecha_evento.evento
+            if not evento:
+                continue
+            if servicios_permitidos is not None and (evento.tipo or "").upper() not in servicios_permitidos:
+                continue
+            fecha = fecha_evento.fecha
+            if not incluir_expirados and fecha and fecha < ayer:
+                continue
+            por_fecha_evento[fecha_evento.id].append(asig)
+
+    resultado = []
+
+    for fe_id, asigs in por_fecha_evento.items():
+        fecha_evento = asigs[0].fecha_evento
+        evento = fecha_evento.evento
+        fecha = fecha_evento.fecha
+
+        unused_asigs: list[models.Asignacion] = []
+        used_items: list[tuple[models.Asignacion, models.Voucher]] = []
+
+        for asig in asigs:
+            v_usado = (
+                db.query(models.Voucher)
+                .filter(models.Voucher.asignacion_id == asig.id, models.Voucher.usado == True)
+                .order_by(models.Voucher.id.desc())
+                .first()
+            )
+            if v_usado:
+                used_items.append((asig, v_usado))
+            else:
+                unused_asigs.append(asig)
+
+        # 1) Procesar asignaciones NO usadas
+        if unused_asigs:
+            es_subset_restringido = (
+                grupos_permitidos_ids is not None
+                and len(asigs) < total_habilitadas_por_fe.get(fe_id, len(asigs))
+            )
+
+            if len(unused_asigs) > 1 and not es_subset_restringido:
+                parent_voucher = get_or_create_parent_voucher(emp.id, fe_id, db)
+                resumen = construir_resumen_asignaciones(unused_asigs, fecha_evento, emp, db)
+                resultado.append({
+                    "asignacion_id": unused_asigs[0].id,
+                    "fecha_evento_id": fe_id,
+                    "token": parent_voucher.token,
+                    "voucher_id": parent_voucher.id,
+                    "es_padre": len(resumen["grupos_detalle"]) > 1,
+                    "usado": False,
+                    "fecha_uso": None,
+                    "evento": evento.nombre,
+                    "tipo": evento.tipo,
+                    "fecha": str(fecha),
+                    "tematica": resumen["tematica"],
+                    "tematica_descripcion": resumen["tematica_descripcion"],
+                    "horario": resumen["horario"],
+                    "complejo": resumen["complejo"],
+                    "con_alcohol": fecha_evento.con_alcohol,
+                    "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
+                    "empresa": emp.nombre,
+                    "grupo": resumen["grupo_label"],
+                    "grupos_count": len(resumen["grupos_detalle"]),
+                    "grupos_detalle": resumen["grupos_detalle"],
+                    "estudiantes": resumen["total_estudiantes"],
+                    "padres": resumen["total_padres"],
+                    "staff": resumen["total_staff"],
+                    "pax": resumen["total_estudiantes"],
+                    "es_opcional": resumen["es_opcional"],
+                    "comida": resumen["comida"],
+                    "descripcion": resumen["descripcion"],
+                })
+            else:
+                for asig in unused_asigs:
+                    v = get_or_create_single_voucher(asig.id, db)
+                    resumen = construir_resumen_asignaciones([asig], fecha_evento, emp, db)
+                    resultado.append({
+                        "asignacion_id": asig.id,
+                        "fecha_evento_id": fe_id,
+                        "token": v.token,
+                        "voucher_id": v.id,
+                        "es_padre": False,
+                        "usado": False,
+                        "fecha_uso": None,
+                        "evento": evento.nombre,
+                        "tipo": evento.tipo,
+                        "fecha": str(fecha),
+                        "tematica": resumen["tematica"],
+                        "tematica_descripcion": resumen["tematica_descripcion"],
+                        "horario": resumen["horario"],
+                        "complejo": resumen["complejo"],
+                        "con_alcohol": fecha_evento.con_alcohol,
+                        "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
+                        "empresa": emp.nombre,
+                        "grupo": resumen["grupo_label"],
+                        "grupos_count": 1,
+                        "grupos_detalle": resumen["grupos_detalle"],
+                        "estudiantes": resumen["total_estudiantes"],
+                        "padres": resumen["total_padres"],
+                        "staff": resumen["total_staff"],
+                        "pax": resumen["total_estudiantes"],
+                        "es_opcional": resumen["es_opcional"],
+                        "comida": resumen["comida"],
+                        "descripcion": resumen["descripcion"],
+                    })
+
+        # 2) Procesar asignaciones YA usadas (agrupando por parent_voucher_id si fueron quemadas juntas)
+        if used_items:
+            por_parent: dict[Optional[int], list[tuple[models.Asignacion, models.Voucher]]] = defaultdict(list)
+            for asig, v_u in used_items:
+                por_parent[v_u.parent_voucher_id].append((asig, v_u))
+
+            for parent_vid, items_list in por_parent.items():
+                if parent_vid is not None:
+                    parent_v = db.get(models.Voucher, parent_vid)
+                    asigs_grupo_used = [a for a, _ in items_list]
+                    resumen = construir_resumen_asignaciones(asigs_grupo_used, fecha_evento, emp, db)
+                    v_ref = parent_v or items_list[0][1]
+                    resultado.append({
+                        "asignacion_id": asigs_grupo_used[0].id,
+                        "fecha_evento_id": fe_id,
+                        "token": v_ref.token,
+                        "voucher_id": v_ref.id,
+                        "es_padre": len(resumen["grupos_detalle"]) > 1,
+                        "usado": True,
+                        "fecha_uso": v_ref.fecha_uso,
+                        "evento": evento.nombre,
+                        "tipo": evento.tipo,
+                        "fecha": str(fecha),
+                        "tematica": resumen["tematica"],
+                        "tematica_descripcion": resumen["tematica_descripcion"],
+                        "horario": resumen["horario"],
+                        "complejo": resumen["complejo"],
+                        "con_alcohol": fecha_evento.con_alcohol,
+                        "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
+                        "empresa": emp.nombre,
+                        "grupo": resumen["grupo_label"],
+                        "grupos_count": len(resumen["grupos_detalle"]),
+                        "grupos_detalle": resumen["grupos_detalle"],
+                        "estudiantes": resumen["total_estudiantes"],
+                        "padres": resumen["total_padres"],
+                        "staff": resumen["total_staff"],
+                        "pax": resumen["total_estudiantes"],
+                        "es_opcional": resumen["es_opcional"],
+                        "comida": resumen["comida"],
+                        "descripcion": resumen["descripcion"],
+                    })
+                else:
+                    for asig, v_u in items_list:
+                        resumen = construir_resumen_asignaciones([asig], fecha_evento, emp, db)
+                        resultado.append({
+                            "asignacion_id": asig.id,
+                            "fecha_evento_id": fe_id,
+                            "token": v_u.token,
+                            "voucher_id": v_u.id,
+                            "es_padre": False,
+                            "usado": True,
+                            "fecha_uso": v_u.fecha_uso,
+                            "evento": evento.nombre,
+                            "tipo": evento.tipo,
+                            "fecha": str(fecha),
+                            "tematica": resumen["tematica"],
+                            "tematica_descripcion": resumen["tematica_descripcion"],
+                            "horario": resumen["horario"],
+                            "complejo": resumen["complejo"],
+                            "con_alcohol": fecha_evento.con_alcohol,
+                            "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
+                            "empresa": emp.nombre,
+                            "grupo": resumen["grupo_label"],
+                            "grupos_count": 1,
+                            "grupos_detalle": resumen["grupos_detalle"],
+                            "estudiantes": resumen["total_estudiantes"],
+                            "padres": resumen["total_padres"],
+                            "staff": resumen["total_staff"],
+                            "pax": resumen["total_estudiantes"],
+                            "es_opcional": resumen["es_opcional"],
+                            "comida": resumen["comida"],
+                            "descripcion": resumen["descripcion"],
+                        })
+
+    return resultado
+
+
 # =========================================================
 # GET VOUCHERS POR EMPRESA (portal publico por codigo)
 # =========================================================
 @router.get("/empresa/{codigo_acceso}")
 def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
-    from .finanzas import get_asignaciones_pagadas
     from sqlalchemy import func as sqlfunc
 
     codigo_norm = codigo_acceso.strip().lower()
@@ -200,93 +650,21 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
         if link_personalizado.grupos_permitidos:
             grupos_permitidos_ids = set(int(x.strip()) for x in link_personalizado.grupos_permitidos.split(",") if x.strip().isdigit())
 
-    ayer = datetime.now(BALNEARIO_TZ).date() - timedelta(days=1)
     resultado = []
-
     for emp in empresas:
-        try:
-            habilitados = get_asignaciones_pagadas(emp.id, db)
-        except Exception:
-            habilitados = {}
-
         grupos_a_procesar = emp.grupos
         if grupos_permitidos_ids:
             grupos_a_procesar = [g for g in grupos_a_procesar if g.id in grupos_permitidos_ids]
-
-        for grupo in grupos_a_procesar:
-            for asig in grupo.asignaciones:
-                if not asig.fecha_evento:
-                    continue
-                if not habilitados.get(asig.id, False):
-                    continue
-                
-                fecha_evento = asig.fecha_evento
-                evento = fecha_evento.evento
-                if not evento:
-                    continue
-
-                if servicios_permitidos is not None and (evento.tipo or "").upper() not in servicios_permitidos:
-                    continue
-
-                fecha = fecha_evento.fecha
-                if fecha and fecha < ayer:
-                    continue
-
-                voucher = (
-                    db.query(models.Voucher)
-                    .filter(models.Voucher.asignacion_id == asig.id, models.Voucher.usado == False)
-                    .first()
-                )
-                if not voucher:
-                    voucher = (
-                        db.query(models.Voucher)
-                        .filter(models.Voucher.asignacion_id == asig.id)
-                        .order_by(models.Voucher.id.desc())
-                        .first()
-                    )
-                if not voucher:
-                    nuevo_token = generate_unique_token(db)
-                    voucher = models.Voucher(
-                        token=nuevo_token,
-                        asignacion_id=asig.id,
-                        usado=False
-                    )
-                    db.add(voucher)
-                    db.commit()
-                    db.refresh(voucher)
-
-                tipo_upper = (evento.tipo or "").upper()
-                nombre_lower = (evento.nombre or "").lower()
-
-                comida_label = None
-                if tipo_upper == "PARQUE":
-                    comida_label = "Con comida" if grupo.parque_con_comida else "Sin comida"
-                elif tipo_upper == "CAMPAMENTO":
-                    comida_label = "Con comida" if getattr(grupo, "campamento_con_comida", False) else "Sin comida"
-                elif tipo_upper == "ZACARIAS":
-                    comida_label = "Con comida" if getattr(grupo, "zacarias_con_comida", False) else "Sin comida"
-                elif tipo_upper in {"POOL", "CASCATA"} or "cascata" in nombre_lower:
-                    comida_label = "Con comida" if grupo.pool_con_comida else "Sin comida"
-
-                pax_voucher = obtener_pax_voucher(asig)
-
-                resultado.append({
-                    "asignacion_id": asig.id,
-                    "token": voucher.token,
-                    "voucher_id": voucher.id,
-                    "usado": voucher.usado,
-                    "fecha_uso": voucher.fecha_uso if voucher.usado else None,
-                    "evento": evento.nombre,
-                    "tipo": evento.tipo,
-                    "fecha": str(fecha),
-                    "tematica": fecha_evento.tematica.nombre if fecha_evento.tematica else None,
-                    "con_alcohol": fecha_evento.con_alcohol,
-                    "empresa": emp.nombre,
-                    "grupo": grupo.nombre,
-                    "pax": pax_voucher,
-                    "es_opcional": bool(getattr(asig, "es_opcional", False)),
-                    "comida": comida_label,
-                })
+        resultado.extend(
+            _construir_vouchers_empresa_lista(
+                emp=emp,
+                grupos_a_procesar=grupos_a_procesar,
+                servicios_permitidos=servicios_permitidos,
+                grupos_permitidos_ids=grupos_permitidos_ids,
+                db=db,
+                incluir_expirados=False,
+            )
+        )
 
     resultado.sort(key=lambda x: x["fecha"])
 
@@ -351,147 +729,266 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/imprimibles-empresa/{empresa_id}")
+def imprimibles_por_empresa(empresa_id: int, db: Session = Depends(get_db)):
+    """Devuelve los vouchers habilitados de una empresa colapsados por evento (QR padre)."""
+    empresa = db.get(models.Empresa, empresa_id)
+    if not empresa:
+        raise HTTPException(404, "Empresa no encontrada")
+
+    items = _construir_vouchers_empresa_lista(
+        emp=empresa,
+        grupos_a_procesar=empresa.grupos,
+        servicios_permitidos=None,
+        grupos_permitidos_ids=None,
+        db=db,
+        incluir_expirados=True,
+    )
+    items.sort(key=lambda x: (x["fecha"], x["evento"]))
+    return items
+
+
+def _render_voucher_png(
+    token: str,
+    empresa_nombre: str,
+    grupo_label: str,
+    servicio_nombre: str,
+    fecha_str: str,
+    estudiantes: int,
+    padres: int,
+    staff: int,
+    es_padre: bool = False,
+    grupos_count: int = 1,
+    es_opcional: bool = False,
+    descripcion: Optional[str] = None,
+    horario: Optional[str] = None,
+) -> bytes:
+    qr = qrcode.QRCode(version=1, box_size=6, border=2)
+    qr.add_data(token)
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+
+    font_paths = [
+        "arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ]
+
+    def load_font(size):
+        for path in font_paths:
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+        return ImageFont.load_default()
+
+    font_main = load_font(32)
+    font_sub = load_font(19)
+    font_small = load_font(15)
+    font_label = load_font(14)
+
+    grupo_lines = textwrap.wrap(grupo_label or "—", width=44) or ["—"]
+    desc_lines = textwrap.wrap(descripcion, width=52) if descripcion else []
+
+    servicio_desc = servicio_nombre or ""
+    if horario:
+        servicio_desc += f" ({horario})"
+    servicio_lines = textwrap.wrap(servicio_desc, width=44) or ["—"]
+
+    # Calcular altura dinámica para que nada se superponga
+    y = 26 + 44 + 14  # encabezado + linea
+    y += 18 + len(grupo_lines) * 24 + 12  # empresa/grupo
+    y += 18 + len(servicio_lines) * 24 + 12  # servicio
+    if desc_lines:
+        y += 18 + len(desc_lines) * 20 + 12  # descripcion
+    y += 18 + 24 + 12  # fecha
+    y += 18 + 28 + 24  # pax/padres/staff
+
+    width = 800
+    height = max(320, y)
+
+    color_bg = (255, 255, 255)
+    color_accent = (124, 58, 237) if es_padre else (37, 99, 235)
+    color_text = (15, 23, 42)
+    color_label = (100, 116, 139)
+
+    img = Image.new("RGB", (width, height), color=color_bg)
+    draw = ImageDraw.Draw(img)
+
+    draw.rectangle([0, 0, 15, height], fill=color_accent)
+
+    draw.text((40, 26), "CAMBORIÚ ESTUDIANTIL", fill=color_accent, font=font_main)
+    if es_padre:
+        badge_txt = f"QR PADRE · {grupos_count} GRUPOS"
+        draw.rectangle([40, 68, 260, 92], fill=color_accent)
+        draw.text((50, 72), badge_txt, fill=(255, 255, 255), font=font_label)
+        cur_y = 104
+    else:
+        draw.line([40, 68, 510, 68], fill=color_accent, width=2)
+        cur_y = 84
+
+    draw.text((40, cur_y), f"EMPRESA: {empresa_nombre}", fill=color_label, font=font_label)
+    cur_y += 20
+    draw.text((40, cur_y), "GRUPO(S):", fill=color_label, font=font_label)
+    cur_y += 18
+    for line in grupo_lines:
+        draw.text((40, cur_y), line, fill=color_text, font=font_sub)
+        cur_y += 24
+    cur_y += 8
+
+    draw.text((40, cur_y), "SERVICIO:", fill=color_label, font=font_label)
+    cur_y += 18
+    for line in servicio_lines:
+        draw.text((40, cur_y), line, fill=color_text, font=font_sub)
+        cur_y += 24
+    cur_y += 8
+
+    if desc_lines:
+        draw.text((40, cur_y), "DESCRIPCIÓN:", fill=color_label, font=font_label)
+        cur_y += 18
+        for line in desc_lines:
+            draw.text((40, cur_y), line, fill=(51, 65, 85), font=font_small)
+            cur_y += 20
+        cur_y += 8
+
+    draw.text((40, cur_y), "FECHA:", fill=color_label, font=font_label)
+    cur_y += 18
+    draw.text((40, cur_y), str(fecha_str), fill=color_text, font=font_sub)
+    cur_y += 30
+
+    label_pax = "PAX / PADRES / STAFF (OPCIONAL):" if es_opcional else "PAX / PADRES / STAFF:"
+    color_pax = (234, 88, 12) if es_opcional else color_label
+    texto_pax = f"PAX: {estudiantes}   |   PADRES: {padres}   |   STAFF: {staff}"
+    if es_opcional:
+        texto_pax += " [OPCIONAL]"
+    draw.text((40, cur_y), label_pax, fill=color_pax, font=font_label)
+    cur_y += 18
+    draw.text((40, cur_y), texto_pax, fill=(234, 88, 12) if es_opcional else color_text, font=font_sub)
+
+    draw.text((550, 20), f"ID: {token[:8].upper()}", fill=color_label, font=font_label)
+
+    qr_side = 220
+    qr_img = qr_img.resize((qr_side, qr_side))
+    qr_y = max(44, (height - qr_side) // 2)
+    img.paste(qr_img, (540, qr_y))
+
+    draw.rectangle([0, 0, width - 1, height - 1], outline=(51, 65, 85), width=2)
+
+    img_byte_arr = io.BytesIO()
+    img.save(img_byte_arr, format="PNG")
+    return img_byte_arr.getvalue()
+
+
 @router.get("/generate/{asignacion_id}")
 def generate_voucher(asignacion_id: int, db: Session = Depends(get_db)):
     from .finanzas import get_asignaciones_pagadas
-    
+
     asignacion = db.query(models.Asignacion).filter(models.Asignacion.id == asignacion_id).first()
     if not asignacion:
         raise HTTPException(404, "Asignación no encontrada")
-    
-    # VERIFICAR PAGO
+
     habilitados = get_asignaciones_pagadas(asignacion.grupo.empresa_id, db)
     if not habilitados.get(asignacion_id, False):
         raise HTTPException(403, "Voucher bloqueado por falta de pago")
-    
+
     grupo = asignacion.grupo
     fecha_evento = asignacion.fecha_evento
     evento = fecha_evento.evento
-    fecha = fecha_evento.fecha
     empresa = grupo.empresa
 
-    # Buscar si ya existe un voucher no usado
-    voucher = db.query(models.Voucher).filter(models.Voucher.asignacion_id == asignacion_id, models.Voucher.usado == False).first()
-    
+    voucher = get_or_create_single_voucher(asignacion_id, db)
+    resumen = construir_resumen_asignaciones([asignacion], fecha_evento, empresa, db)
+
+    png_bytes = _render_voucher_png(
+        token=voucher.token,
+        empresa_nombre=empresa.nombre,
+        grupo_label=resumen["grupo_label"],
+        servicio_nombre=evento.nombre,
+        fecha_str=str(fecha_evento.fecha),
+        estudiantes=resumen["total_estudiantes"],
+        padres=resumen["total_padres"],
+        staff=resumen["total_staff"],
+        es_padre=False,
+        grupos_count=1,
+        es_opcional=resumen["es_opcional"],
+        descripcion=resumen["descripcion"],
+        horario=resumen["horario"],
+    )
+    return Response(content=png_bytes, media_type="image/png")
+
+
+@router.get("/generate-token/{token}")
+def generate_voucher_by_token(token: str, db: Session = Depends(get_db)):
+    from .finanzas import get_asignaciones_pagadas
+
+    voucher = db.query(models.Voucher).filter(models.Voucher.token == token).first()
     if not voucher:
-        token = generate_unique_token()
-        voucher = models.Voucher(token=token, asignacion_id=asignacion_id)
-        db.add(voucher)
-        db.commit()
-        db.refresh(voucher)
-    
-    qr_data = voucher.token
-    
-    # GENERAR QR
-    qr = qrcode.QRCode(version=1, box_size=6, border=2)
-    qr.add_data(qr_data)
-    qr.make(fit=True)
-    qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    
-    # DISEÑAR VOUCHER (800x300)
-    width, height = 800, 300
-    color_bg = (255, 255, 255)    # Blanco para ahorrar tinta
-    color_accent = (37, 99, 235) # #2563eb (Blue)
-    color_text = (15, 23, 42)    # #0f172a (Dark Slate)
-    color_label = (100, 116, 139) # #64748b (Slate 500)
-    
-    img = Image.new('RGB', (width, height), color=color_bg)
-    draw = ImageDraw.Draw(img)
-    
-    # Decoración (Rectángulo de acento lateral)
-    draw.rectangle([0, 0, 15, height], fill=color_accent)
-    
-    # Texto: Camboriú Estudiantil
-    # Intentar cargar fuentes (Arial en Windows, DejaVuSans en Linux/Render)
-    try:
-        # Rutas comunes en Linux para DejaVuSans
-        font_paths = [
-            "arial.ttf", 
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
-        ]
-        
-        def load_font(size):
-            for path in font_paths:
-                try:
-                    return ImageFont.truetype(path, size)
-                except:
-                    continue
-            return ImageFont.load_default()
+        raise HTTPException(404, "Voucher no encontrado")
 
-        font_main = load_font(36)
-        font_sub = load_font(20)
-        font_label = load_font(16)
-    except:
-        font_main = ImageFont.load_default()
-        font_sub = ImageFont.load_default()
-        font_label = ImageFont.load_default()
-    
-    # Encabezado
-    draw.text((40, 30), "CAMBORIÚ ESTUDIANTIL", fill=color_accent, font=font_main)
-    draw.line([40, 75, 500, 75], fill=color_accent, width=2)
-    
-    # Detalles
-    draw.text((40, 100), "EMPRESA / GRUPO:", fill=color_label, font=font_label)
-    draw.text((40, 120), f"{empresa.nombre} - {grupo.nombre}", fill=color_text, font=font_sub)
-    
-    draw.text((40, 160), "SERVICIO:", fill=color_label, font=font_label)
-    
-    horario_val = getattr(fecha_evento, "horario", None)
-    servicio_desc = f"{evento.nombre}"
-    if horario_val:
-        servicio_desc += f" ({horario_val})"
-        
-    draw.text((40, 180), servicio_desc, fill=color_text, font=font_sub)
+    if voucher.comida_id:
+        return generate_voucher_comida(voucher.comida_id, db)
 
-    tipo_upper = (evento.tipo or "").upper()
-    nombre_lower = (evento.nombre or "").lower()
-    comida_label = None
-    if tipo_upper == "PARQUE":
-        comida_label = "CON COMIDA" if grupo.parque_con_comida else "SIN COMIDA"
-    elif tipo_upper == "CAMPAMENTO":
-        comida_label = "CON COMIDA" if getattr(grupo, "campamento_con_comida", False) else "SIN COMIDA"
-    elif tipo_upper == "ZACARIAS":
-        comida_label = "CON COMIDA" if getattr(grupo, "zacarias_con_comida", False) else "SIN COMIDA"
-    elif tipo_upper in {"POOL", "CASCATA"} or "cascata" in nombre_lower:
-        comida_label = "CON COMIDA" if grupo.pool_con_comida else "SIN COMIDA"
+    if voucher.empresa_id and voucher.fecha_evento_id and voucher.asignacion_id is None:
+        empresa = db.get(models.Empresa, voucher.empresa_id)
+        fecha_evento = db.get(models.FechaEvento, voucher.fecha_evento_id)
+        if not empresa or not fecha_evento or not fecha_evento.evento:
+            raise HTTPException(404, "Evento o empresa no encontrados")
 
-    pax_voucher = obtener_pax_voucher(asignacion)
-    es_opcional = bool(getattr(asignacion, "es_opcional", False))
+        habilitados = get_asignaciones_pagadas(empresa.id, db)
+        asigs = (
+            db.query(models.Asignacion)
+            .join(models.Grupo)
+            .filter(
+                models.Grupo.empresa_id == empresa.id,
+                models.Asignacion.fecha_evento_id == fecha_evento.id,
+            )
+            .all()
+        )
+        asigs_habilitadas = [a for a in asigs if habilitados.get(a.id, False)]
+        if not asigs_habilitadas:
+            raise HTTPException(403, "Voucher bloqueado por falta de pago")
 
-    fecha_y_label = 220
-    fecha_y_value = 240
-    if comida_label:
-        draw.text((40, 200), "ACCESO:", fill=color_label, font=font_label)
-        draw.text((40, 220), comida_label, fill=color_text, font=font_sub)
-        fecha_y_label = 250
-        fecha_y_value = 270
+        if voucher.usado:
+            # Si ya fue quemado, priorizar las asignaciones vinculadas a este voucher padre
+            cubiertas = [
+                a for a in asigs_habilitadas
+                if db.query(models.Voucher.id).filter(
+                    models.Voucher.asignacion_id == a.id,
+                    models.Voucher.parent_voucher_id == voucher.id,
+                ).first()
+            ]
+            target_asigs = cubiertas or asigs_habilitadas
+        else:
+            target_asigs = [
+                a for a in asigs_habilitadas
+                if not db.query(models.Voucher.id).filter(
+                    models.Voucher.asignacion_id == a.id,
+                    models.Voucher.usado == True,
+                ).first()
+            ] or asigs_habilitadas
 
-    label_pax = "FECHA / PAX:" if not es_opcional else "FECHA / PAX (OPCIONAL VENDIDO):"
-    texto_pax = f"{fecha} - {pax_voucher} PAX"
-    if es_opcional:
-        texto_pax += " [OPCIONAL]"
+        resumen = construir_resumen_asignaciones(target_asigs, fecha_evento, empresa, db)
+        png_bytes = _render_voucher_png(
+            token=voucher.token,
+            empresa_nombre=empresa.nombre,
+            grupo_label=resumen["grupo_label"],
+            servicio_nombre=fecha_evento.evento.nombre,
+            fecha_str=str(fecha_evento.fecha),
+            estudiantes=resumen["total_estudiantes"],
+            padres=resumen["total_padres"],
+            staff=resumen["total_staff"],
+            es_padre=len(resumen["grupos_detalle"]) > 1,
+            grupos_count=len(resumen["grupos_detalle"]),
+            es_opcional=resumen["es_opcional"],
+            descripcion=resumen["descripcion"],
+            horario=resumen["horario"],
+        )
+        return Response(content=png_bytes, media_type="image/png")
 
-    draw.text((40, fecha_y_label), label_pax, fill=(234, 88, 12) if es_opcional else color_label, font=font_label)
-    draw.text((40, fecha_y_value), texto_pax, fill=(234, 88, 12) if es_opcional else color_text, font=font_sub)
-    
-    # Estética (ID en gris suave)
-    draw.text((550, 20), f"ID: {voucher.token[:8].upper()}", fill=color_label, font=font_label)
-    
-    # Pegar QR
-    # Centrar QR verticalmente a la derecha
-    qr_side = 220
-    qr_img = qr_img.resize((qr_side, qr_side))
-    img.paste(qr_img, (540, 40))
-    
-    # Borde exterior suave
-    draw.rectangle([0, 0, width-1, height-1], outline=(51, 65, 85), width=2)
-    
-    img_byte_arr = io.BytesIO()
-    img.save(img_byte_arr, format='PNG')
-    img_byte_arr = img_byte_arr.getvalue()
-    
-    return Response(content=img_byte_arr, media_type="image/png")
+    if voucher.asignacion_id:
+        return generate_voucher(voucher.asignacion_id, db)
+
+    raise HTTPException(400, "Voucher sin asignación asociada")
 
 
 # =========================================================
@@ -676,6 +1173,16 @@ def validate_voucher_comida(token_data: dict, db: Session = Depends(get_db)):
     }
 
 
+def _render_qr_only_png(token: str) -> bytes:
+    qr = qrcode.QRCode(version=1, box_size=10, border=3)
+    qr.add_data(token)
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color="black", back_color="white")
+    img_byte_arr = io.BytesIO()
+    qr_img.save(img_byte_arr, format="PNG")
+    return img_byte_arr.getvalue()
+
+
 @router.get("/qr/{asignacion_id}")
 def get_qr_only(asignacion_id: int, db: Session = Depends(get_db)):
     from .finanzas import get_asignaciones_pagadas
@@ -688,27 +1195,41 @@ def get_qr_only(asignacion_id: int, db: Session = Depends(get_db)):
     if not habilitados.get(asignacion_id, False):
         raise HTTPException(403, "Voucher bloqueado por falta de pago")
 
-    voucher = db.query(models.Voucher).filter(
-        models.Voucher.asignacion_id == asignacion_id,
-        models.Voucher.usado == False
-    ).first()
+    voucher = get_or_create_single_voucher(asignacion_id, db)
+    return Response(content=_render_qr_only_png(voucher.token), media_type="image/png")
+
+
+@router.get("/qr-token/{token}")
+def get_qr_by_token(token: str, db: Session = Depends(get_db)):
+    from .finanzas import get_asignaciones_pagadas
+
+    voucher = db.query(models.Voucher).filter(models.Voucher.token == token).first()
     if not voucher:
-        token = generate_unique_token()
-        voucher = models.Voucher(token=token, asignacion_id=asignacion_id)
-        db.add(voucher)
-        db.commit()
-        db.refresh(voucher)
+        raise HTTPException(404, "Voucher no encontrado")
 
-    qr = qrcode.QRCode(version=1, box_size=10, border=3)
-    qr.add_data(voucher.token)
-    qr.make(fit=True)
-    qr_img = qr.make_image(fill_color="black", back_color="white")
+    if voucher.empresa_id and voucher.fecha_evento_id and voucher.asignacion_id is None:
+        habilitados = get_asignaciones_pagadas(voucher.empresa_id, db)
+        asigs = (
+            db.query(models.Asignacion)
+            .join(models.Grupo)
+            .filter(
+                models.Grupo.empresa_id == voucher.empresa_id,
+                models.Asignacion.fecha_evento_id == voucher.fecha_evento_id,
+            )
+            .all()
+        )
+        if not any(habilitados.get(a.id, False) for a in asigs):
+            raise HTTPException(403, "Voucher bloqueado por falta de pago")
+    elif voucher.asignacion_id:
+        asignacion = db.get(models.Asignacion, voucher.asignacion_id)
+        if not asignacion or not asignacion.grupo:
+            raise HTTPException(404, "Asignacion no encontrada")
+        habilitados = get_asignaciones_pagadas(asignacion.grupo.empresa_id, db)
+        if not habilitados.get(asignacion.id, False):
+            raise HTTPException(403, "Voucher bloqueado por falta de pago")
 
-    img_byte_arr = io.BytesIO()
-    qr_img.save(img_byte_arr, format="PNG")
-    img_byte_arr = img_byte_arr.getvalue()
+    return Response(content=_render_qr_only_png(voucher.token), media_type="image/png")
 
-    return Response(content=img_byte_arr, media_type="image/png")
 
 def parse_fecha_uso(raw: str | None):
     if not raw:
@@ -726,6 +1247,48 @@ def parse_fecha_uso(raw: str | None):
     return None
 
 
+def _build_validate_response(
+    fecha_evento: models.FechaEvento,
+    empresa_nombre: Optional[str],
+    resumen: dict,
+) -> dict:
+    inicio_dt, fin_dt, etiqueta = build_event_window(fecha_evento)
+    return {
+        "status": "success",
+        "message": "Voucher validado con éxito",
+        "detalle": {
+            "es_padre": len(resumen["grupos_detalle"]) > 1,
+            "empresa": empresa_nombre,
+            "grupo": resumen["grupo_label"],
+            "grupos_count": len(resumen["grupos_detalle"]),
+            "grupos_detalle": resumen["grupos_detalle"],
+            "servicio": fecha_evento.evento.nombre,
+            "fecha": str(fecha_evento.fecha),
+            "tematica": resumen["tematica"],
+            "tematica_descripcion": resumen["tematica_descripcion"],
+            "horario": resumen["horario"],
+            "complejo": resumen["complejo"],
+            "comida": resumen["comida"],
+            "con_alcohol": fecha_evento.con_alcohol,
+            "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
+            "descripcion": resumen["descripcion"],
+            "es_opcional": resumen["es_opcional"],
+            "estructura_grupo": {
+                "pax": resumen["total_estudiantes"],
+                "padres": resumen["total_padres"],
+                "staff": resumen["total_staff"],
+                "guias": resumen["total_staff"],
+                "es_opcional": resumen["es_opcional"],
+            },
+            "ventana": {
+                "inicio": inicio_dt.isoformat(),
+                "fin": fin_dt.isoformat(),
+                "label": etiqueta,
+            },
+        },
+    }
+
+
 @router.post("/validate")
 def validate_voucher(token_data: dict, db: Session = Depends(get_db)):
     token = token_data.get("token")
@@ -739,15 +1302,94 @@ def validate_voucher(token_data: dict, db: Session = Depends(get_db)):
     fecha_evento_seleccionada = db.get(models.FechaEvento, fecha_evento_id)
     if not fecha_evento_seleccionada:
         raise HTTPException(404, "Evento seleccionado no existe")
-        
+
     voucher = db.query(models.Voucher).filter(models.Voucher.token == token).first()
     if not voucher:
         return JSONResponse({"status": "error", "message": "Voucher Inválido"}, status_code=404)
-        
+
     if voucher.usado:
         return JSONResponse({"status": "error", "message": f"Voucher ya fue usado el {voucher.fecha_uso}"}, status_code=400)
-    
+
+    # Caso 1: QR Padre (empresa + fecha_evento)
+    if voucher.empresa_id and voucher.fecha_evento_id and voucher.asignacion_id is None:
+        if voucher.fecha_evento_id != fecha_evento_seleccionada.id:
+            fecha_correcta = db.get(models.FechaEvento, voucher.fecha_evento_id)
+            if not fecha_correcta:
+                return JSONResponse({"status": "error", "message": "El evento del voucher no existe"}, status_code=404)
+            _, _, etiqueta = build_event_window(fecha_correcta)
+            return JSONResponse({
+                "status": "error",
+                "message": f"Este voucher corresponde a {fecha_correcta.evento.nombre} el {fecha_correcta.fecha} ({etiqueta}).",
+                "detalle": {
+                    "servicio": fecha_correcta.evento.nombre,
+                    "fecha": str(fecha_correcta.fecha),
+                    "ventana": etiqueta,
+                },
+            }, status_code=400)
+
+        from .finanzas import get_asignaciones_pagadas
+        empresa = db.get(models.Empresa, voucher.empresa_id)
+        fecha_evento = db.get(models.FechaEvento, voucher.fecha_evento_id)
+        if not empresa or not fecha_evento or not fecha_evento.evento:
+            raise HTTPException(404, "Evento o empresa del voucher no encontrados")
+
+        habilitados = get_asignaciones_pagadas(empresa.id, db)
+        asigs = (
+            db.query(models.Asignacion)
+            .join(models.Grupo)
+            .filter(
+                models.Grupo.empresa_id == empresa.id,
+                models.Asignacion.fecha_evento_id == fecha_evento.id,
+            )
+            .all()
+        )
+        asigs_cubiertas = []
+        for a in asigs:
+            if not habilitados.get(a.id, False):
+                continue
+            ya_usada = (
+                db.query(models.Voucher.id)
+                .filter(models.Voucher.asignacion_id == a.id, models.Voucher.usado == True)
+                .first()
+            )
+            if not ya_usada:
+                asigs_cubiertas.append(a)
+
+        if not asigs_cubiertas:
+            return JSONResponse(
+                {"status": "error", "message": "No hay grupos habilitados pendientes de uso para este voucher"},
+                status_code=400,
+            )
+
+        resumen = construir_resumen_asignaciones(asigs_cubiertas, fecha_evento, empresa, db)
+        res_detalle = _build_validate_response(fecha_evento, empresa.nombre, resumen)
+
+        now_str = datetime.now(BALNEARIO_TZ).isoformat()
+        voucher.usado = True
+        voucher.fecha_uso = now_str
+        for a in asigs_cubiertas:
+            child_v = (
+                db.query(models.Voucher)
+                .filter(models.Voucher.asignacion_id == a.id, models.Voucher.usado == False)
+                .first()
+            )
+            if not child_v:
+                child_v = models.Voucher(
+                    token=generate_unique_token(db),
+                    asignacion_id=a.id,
+                )
+                db.add(child_v)
+            child_v.usado = True
+            child_v.fecha_uso = now_str
+            child_v.parent_voucher_id = voucher.id
+        db.commit()
+
+        return res_detalle
+
+    # Caso 2: Voucher individual por asignación
     asig = voucher.asignacion
+    if not asig or not asig.fecha_evento or not asig.grupo:
+        return JSONResponse({"status": "error", "message": "Voucher sin asignación válida"}, status_code=400)
 
     if asig.fecha_evento_id != fecha_evento_seleccionada.id:
         fecha_correcta = asig.fecha_evento
@@ -758,43 +1400,23 @@ def validate_voucher(token_data: dict, db: Session = Depends(get_db)):
             "detalle": {
                 "servicio": fecha_correcta.evento.nombre,
                 "fecha": str(fecha_correcta.fecha),
-                "ventana": etiqueta
-            }
+                "ventana": etiqueta,
+            },
         }, status_code=400)
 
-    inicio_dt, fin_dt, etiqueta = build_event_window(asig.fecha_evento)
-    pax_val = obtener_pax_voucher(asig)
-    es_opc = bool(getattr(asig, "es_opcional", False))
-
-    res_detalle = {
-        "status": "success",
-        "message": "Voucher validado con éxito",
-        "detalle": {
-            "empresa": asig.grupo.empresa.nombre if asig.grupo and asig.grupo.empresa else None,
-            "grupo": asig.grupo.nombre,
-            "servicio": asig.fecha_evento.evento.nombre,
-            "fecha": str(asig.fecha_evento.fecha),
-            "es_opcional": es_opc,
-            "pax_total_voucher": pax_val,
-            "estructura_grupo": {
-                "pax": pax_val if es_opc else (asig.grupo.cantidad_estudiantes or 0),
-                "padres": 0 if es_opc else (asig.grupo.cantidad_padres or 0),
-                "guias": 0 if es_opc else (asig.grupo.cantidad_guias or 0),
-                "es_opcional": es_opc
-            },
-            "ventana": {
-                "inicio": inicio_dt.isoformat(),
-                "fin": fin_dt.isoformat(),
-                "label": etiqueta
-            }
-        }
-    }
+    empresa = asig.grupo.empresa
+    resumen = construir_resumen_asignaciones([asig], asig.fecha_evento, empresa, db)
+    res_detalle = _build_validate_response(
+        asig.fecha_evento,
+        empresa.nombre if empresa else None,
+        resumen,
+    )
 
     # Marcar como usado
     voucher.usado = True
     voucher.fecha_uso = datetime.now(BALNEARIO_TZ).isoformat()
     db.commit()
-    
+
     return res_detalle
 
 

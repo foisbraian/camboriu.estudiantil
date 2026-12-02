@@ -88,7 +88,12 @@ function SectionLabel({ text, count, color }) {
 
 function QRModal({ voucher, onClose }) {
   const meta = getMeta(voucher.tipo);
-  const qrUrl = BASE_URL + "/vouchers/qr/" + voucher.asignacion_id;
+  const qrUrl = voucher.token
+    ? BASE_URL + "/vouchers/qr-token/" + voucher.token
+    : BASE_URL + "/vouchers/qr/" + voucher.asignacion_id;
+  const paxCount = voucher.estudiantes ?? voucher.pax ?? 0;
+  const padresCount = voucher.padres ?? 0;
+  const staffCount = voucher.staff ?? 0;
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -136,6 +141,23 @@ function QRModal({ voucher, onClose }) {
               {voucher.tipo}
             </span>
           </div>
+          {voucher.es_padre && (
+            <div style={{ marginBottom: 6 }}>
+              <span style={{
+                display: "inline-block",
+                background: "rgba(168,85,247,0.18)",
+                border: "1px solid rgba(192,132,252,0.45)",
+                color: "#e9d5ff",
+                borderRadius: 999,
+                padding: "2px 10px",
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                letterSpacing: "0.05em",
+              }}>
+                🔗 QR PADRE · {voucher.grupos_count || voucher.grupos_detalle?.length} GRUPOS
+              </span>
+            </div>
+          )}
           <h2 style={{ margin: 0, color: "white", fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.1 }}>
             {voucher.evento}
           </h2>
@@ -176,16 +198,45 @@ function QRModal({ voucher, onClose }) {
         <div style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           <InfoPill label="Fecha" value={formatFecha(voucher.fecha)} fullWidth />
           {voucher.empresa && <InfoPill label="Empresa" value={voucher.empresa} />}
-          <InfoPill label="Grupo" value={voucher.grupo} />
-          <InfoPill
-            label="PAX"
-            value={`${voucher.pax} personas${voucher.es_opcional ? " (Opcional vendido)" : ""}`}
-          />
+          <InfoPill label={voucher.es_padre ? "Grupos" : "Grupo"} value={voucher.grupo} />
+          <div style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+            <InfoPill label="PAX" value={paxCount} />
+            <InfoPill label="Padres" value={padresCount} />
+            <InfoPill label="Staff" value={staffCount} />
+          </div>
+          {voucher.horario && <InfoPill label="Horario" value={voucher.horario} />}
           {voucher.comida && <InfoPill label="Acceso" value={voucher.comida} />}
           {voucher.tipo === "DISCO" && (
-            <InfoPill label="Alcohol" value={voucher.con_alcohol ? "Con alcohol" : "Sin alcohol"} />
+            <InfoPill label="Alcohol" value={voucher.es_mix_evento ? "Mix (pulsera)" : (voucher.con_alcohol ? "Con alcohol" : "Sin alcohol")} />
+          )}
+          {voucher.descripcion && (
+            <InfoPill label="Descripción" value={voucher.descripcion} fullWidth />
           )}
         </div>
+
+        {Array.isArray(voucher.grupos_detalle) && voucher.grupos_detalle.length > 1 && (
+          <div style={{
+            width: "100%",
+            background: "rgba(255,255,255,0.03)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            borderRadius: 12,
+            padding: "8px 10px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+          }}>
+            <div style={{ color: "#94a3b8", fontSize: "0.65rem", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>
+              Detalle por grupo
+            </div>
+            {voucher.grupos_detalle.map((g, idx) => (
+              <div key={`${g.grupo_id}-${idx}`} style={{ fontSize: "0.78rem", color: "#e2e8f0", lineHeight: 1.3 }}>
+                <strong>{g.nombre}</strong>: {g.pax ?? 0} PAX · {g.padres ?? 0} Padres · {g.staff ?? 0} Staff
+                {g.comida ? ` · ${g.comida}` : ""}
+                {g.es_opcional ? " · Opcional" : ""}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Tip */}
         {!voucher.usado && (
@@ -427,12 +478,24 @@ function VoucherCard({ voucher, onClick }) {
           )}
         </div>
         <div style={{ color: "#64748b", fontSize: "0.82rem", marginBottom: 4, textTransform: "capitalize" }}>
-          {formatFecha(voucher.fecha)}
+          {formatFecha(voucher.fecha)}{voucher.horario ? ` · ${voucher.horario}` : ""}
         </div>
+        {voucher.descripcion && (
+          <div style={{
+            color: "#94a3b8", fontSize: "0.76rem", marginBottom: 6,
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+            overflow: "hidden", lineHeight: 1.3
+          }}>
+            {voucher.descripcion}
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {voucher.es_padre && (
+            <Tag color="#a855f7">🔗 {voucher.grupos_count || voucher.grupos_detalle?.length} grupos</Tag>
+          )}
           <Tag color={meta.color}>{voucher.empresa ? `${voucher.empresa} · ${voucher.grupo}` : voucher.grupo}</Tag>
           <Tag color={voucher.es_opcional ? "#ea580c" : "#94a3b8"}>
-            {voucher.es_opcional ? `🌟 ${voucher.pax} PAX (Opcional)` : `${voucher.pax} PAX`}
+            {voucher.es_opcional ? "🌟 " : ""}{voucher.estudiantes ?? voucher.pax ?? 0} PAX · {voucher.padres ?? 0} Padres · {voucher.staff ?? 0} Staff
           </Tag>
           {voucher.comida && <Tag color="#94a3b8">{voucher.comida}</Tag>}
         </div>

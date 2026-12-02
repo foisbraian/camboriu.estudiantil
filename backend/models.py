@@ -350,11 +350,16 @@ class Voucher(Base):
     token = Column(String, unique=True, index=True)
     asignacion_id = Column(Integer, ForeignKey("asignaciones.id", ondelete="CASCADE"), nullable=True)
     comida_id = Column(Integer, ForeignKey("comidas_grupo.id", ondelete="CASCADE"), nullable=True)
+    empresa_id = Column(Integer, ForeignKey("empresas.id", ondelete="CASCADE"), nullable=True)
+    fecha_evento_id = Column(Integer, ForeignKey("fechas_evento.id", ondelete="CASCADE"), nullable=True)
+    parent_voucher_id = Column(Integer, ForeignKey("vouchers.id", ondelete="SET NULL"), nullable=True)
     usado = Column(Boolean, default=False)
     fecha_uso = Column(String, nullable=True)  # datetime string
 
     asignacion = relationship("Asignacion", back_populates="vouchers")
     comida = relationship("ComidaGrupo", back_populates="vouchers")
+    empresa = relationship("Empresa", foreign_keys=[empresa_id])
+    fecha_evento = relationship("FechaEvento", foreign_keys=[fecha_evento_id])
 
 
 class Proveedor(Base):

@@ -300,15 +300,76 @@ export default function ValidarQR() {
                                 <div style={{ animation: "fadeIn 0.5s ease" }}>
                                     <div style={{ fontSize: "3rem", marginBottom: 16 }}>✅</div>
                                     <h3 style={{ color: "#4ade80", margin: "0 0 12px 0" }}>{mensaje}</h3>
+                                    {resultado.es_padre && (
+                                        <div style={{
+                                            display: "inline-block",
+                                            background: "rgba(168, 85, 247, 0.2)",
+                                            border: "1px solid rgba(192, 132, 252, 0.5)",
+                                            color: "#e9d5ff",
+                                            padding: "4px 12px",
+                                            borderRadius: 999,
+                                            fontSize: "0.78rem",
+                                            fontWeight: 700,
+                                            letterSpacing: "0.06em",
+                                            marginBottom: 12,
+                                        }}>
+                                            🔗 QR PADRE · {resultado.grupos_count || resultado.grupos_detalle?.length} GRUPOS
+                                        </div>
+                                    )}
                                     <div style={RESULT_CARD}>
                                         <DetailRow label="Empresa" value={resultado.empresa} />
-                                        <DetailRow label="Grupo" value={resultado.grupo} />
+                                        <DetailRow label={resultado.es_padre ? "Grupos incluidos" : "Grupo"} value={resultado.grupo} />
                                         <DetailRow label="Servicio" value={resultado.servicio} />
+                                        {resultado.tematica && (
+                                            <DetailRow
+                                                label="Temática"
+                                                value={resultado.tematica_descripcion ? `${resultado.tematica} (${resultado.tematica_descripcion})` : resultado.tematica}
+                                            />
+                                        )}
                                         <DetailRow label="Fecha" value={resultado.fecha} />
-                                        {resultado.ventana?.label && (
-                                            <DetailRow label="Horario" value={resultado.ventana.label} />
+                                        {(resultado.horario || resultado.ventana?.label) && (
+                                            <DetailRow
+                                                label="Horario"
+                                                value={resultado.horario ? `${resultado.horario}${resultado.ventana?.label ? ` · ${resultado.ventana.label}` : ""}` : resultado.ventana?.label}
+                                            />
+                                        )}
+                                        {resultado.complejo && <DetailRow label="Lugar" value={resultado.complejo} />}
+                                        {resultado.comida && <DetailRow label="Acceso" value={resultado.comida} />}
+                                        {resultado.descripcion && (
+                                            <DetailRow label="Descripción" value={resultado.descripcion} />
                                         )}
                                         <StructureRow estructura={resultado.estructura_grupo} />
+                                        {Array.isArray(resultado.grupos_detalle) && resultado.grupos_detalle.length > 1 && (
+                                            <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(148,163,184,0.2)" }}>
+                                                <span style={{ color: "#94a3b8", fontSize: "0.75rem", letterSpacing: "0.1em", textTransform: "uppercase", fontWeight: 700, display: "block", marginBottom: 8 }}>
+                                                    Detalle por grupo
+                                                </span>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                                    {resultado.grupos_detalle.map((g, idx) => (
+                                                        <div key={`${g.grupo_id}-${idx}`} style={{
+                                                            background: "rgba(30, 41, 59, 0.55)",
+                                                            border: "1px solid rgba(148,163,184,0.15)",
+                                                            borderRadius: 10,
+                                                            padding: "8px 10px",
+                                                            fontSize: "0.85rem",
+                                                            color: "#e2e8f0"
+                                                        }}>
+                                                            <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                                                                {g.nombre} {g.es_opcional ? "· Opcional" : ""} {g.comida ? `· ${g.comida}` : ""}
+                                                            </div>
+                                                            <div style={{ color: "#cbd5e1", fontSize: "0.8rem" }}>
+                                                                {g.pax ?? 0} PAX · {g.padres ?? 0} Padres · {g.staff ?? 0} Staff
+                                                            </div>
+                                                            {g.notas && (
+                                                                <div style={{ color: "#94a3b8", fontSize: "0.75rem", marginTop: 2 }}>
+                                                                    {g.notas}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                     <button onClick={resetScanner} style={PRIMARY_BUTTON}>Escanear siguiente</button>
                                 </div>
@@ -366,7 +427,7 @@ function StructureRow({ estructura }) {
     const chips = [
         { label: "PAX", value: estructura.pax },
         { label: "Padres", value: estructura.padres },
-        { label: "Guías", value: estructura.guias }
+        { label: "Staff", value: estructura.staff ?? estructura.guias }
     ];
     return (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10 }}>

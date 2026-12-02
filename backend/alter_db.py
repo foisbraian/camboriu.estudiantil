@@ -64,6 +64,9 @@ def upgrade_db():
         "ALTER TABLE pagos ADD COLUMN tasa_cambio FLOAT DEFAULT 5.3",
         "ALTER TABLE pagos ADD COLUMN monto_convertido FLOAT",
         "ALTER TABLE precios_servicios_mensuales ADD COLUMN moneda VARCHAR DEFAULT 'USD'",
+        "ALTER TABLE vouchers ADD COLUMN empresa_id INTEGER",
+        "ALTER TABLE vouchers ADD COLUMN fecha_evento_id INTEGER",
+        "ALTER TABLE vouchers ADD COLUMN parent_voucher_id INTEGER",
     ]
     for sql in migraciones:
         try:
