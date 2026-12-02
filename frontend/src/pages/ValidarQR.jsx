@@ -320,12 +320,6 @@ export default function ValidarQR() {
                                         <DetailRow label="Empresa" value={resultado.empresa} />
                                         <DetailRow label={resultado.es_padre ? "Grupos incluidos" : "Grupo"} value={resultado.grupo} />
                                         <DetailRow label="Servicio" value={resultado.servicio} />
-                                        {resultado.tematica && (
-                                            <DetailRow
-                                                label="Temática"
-                                                value={resultado.tematica_descripcion ? `${resultado.tematica} (${resultado.tematica_descripcion})` : resultado.tematica}
-                                            />
-                                        )}
                                         <DetailRow label="Fecha" value={resultado.fecha} />
                                         {(resultado.horario || resultado.ventana?.label) && (
                                             <DetailRow

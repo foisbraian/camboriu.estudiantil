@@ -267,51 +267,13 @@ def construir_resumen_asignaciones(
     )
     complejo_val = getattr(evento, "complejo", None)
 
-    desc_partes = []
-    if tematica_nombre:
-        tem_txt = f"Temática: {tematica_nombre}"
-        if tematica_desc:
-            tem_txt += f" ({tematica_desc})"
-        desc_partes.append(tem_txt)
-    if horario_val:
-        hor_txt = f"Horario: {horario_val}"
-        if horario_nota:
-            hor_txt += f" ({horario_nota})"
-        desc_partes.append(hor_txt)
-    if complejo_val:
-        desc_partes.append(f"Lugar: {complejo_val}")
-    if (evento.tipo or "").upper() == "DISCO":
-        if getattr(fecha_evento, "es_mix_evento", False):
-            desc_partes.append("Mix (pulsera)")
-        elif fecha_evento.con_alcohol:
-            desc_partes.append("Con alcohol")
-        else:
-            desc_partes.append("Sin alcohol")
-    if comida_resumen:
-        desc_partes.append(comida_resumen)
-    if any_opcional and not all_opcional:
-        desc_partes.append("Incluye opcionales")
-    elif all_opcional:
-        desc_partes.append("Opcional vendido")
+    if tematica_nombre and tematica_desc:
+        descripcion = f"{tematica_nombre} ({tematica_desc})"
+    elif tematica_nombre:
+        descripcion = tematica_nombre
+    else:
+        descripcion = None
 
-    if len(grupos_detalle) > 1:
-        partes_g = []
-        for g in grupos_detalle:
-            g_str = f"{g['nombre']} ({g['pax']} PAX, {g['padres']} Padres, {g['staff']} Staff"
-            if g["comida"]:
-                g_str += f", {g['comida']}"
-            if g["es_opcional"]:
-                g_str += ", Opcional"
-            g_str += ")"
-            partes_g.append(g_str)
-        desc_partes.append("Grupos: " + "; ".join(partes_g))
-
-    for g in grupos_detalle:
-        if g["notas"]:
-            prefijo = f"{g['nombre']}: " if len(grupos_detalle) > 1 else "Nota: "
-            desc_partes.append(f"{prefijo}{g['notas']}")
-
-    descripcion = " · ".join(desc_partes)
     grupo_label = ", ".join(g["nombre"] for g in grupos_detalle)
 
     return {

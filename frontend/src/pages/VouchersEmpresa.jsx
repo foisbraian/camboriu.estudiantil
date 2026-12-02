@@ -480,13 +480,13 @@ function VoucherCard({ voucher, onClick }) {
         <div style={{ color: "#64748b", fontSize: "0.82rem", marginBottom: 4, textTransform: "capitalize" }}>
           {formatFecha(voucher.fecha)}{voucher.horario ? ` · ${voucher.horario}` : ""}
         </div>
-        {voucher.descripcion && (
+        {voucher.tematica_descripcion && (
           <div style={{
             color: "#94a3b8", fontSize: "0.76rem", marginBottom: 6,
             display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
             overflow: "hidden", lineHeight: 1.3
           }}>
-            {voucher.descripcion}
+            {voucher.tematica_descripcion}
           </div>
         )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
