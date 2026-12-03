@@ -524,3 +524,31 @@ class AnotacionGrupoOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ========= ASISTENCIA REAL (PLANILLA NOCTURNA) =========
+
+class AsistenciaRealCreate(BaseModel):
+    fecha_evento_id: int
+    empresa_id: int | None = None
+    grupo_id: int | None = None
+    empresa_nombre_raw: str | None = None
+    estudiantes_reales: int = 0
+    padres_reales: int = 0
+    staff_reales: int = 0
+    total_real: int | None = None
+    firmado_por: str | None = None
+    observaciones: str | None = None
+    origen: str = "MANUAL"
+
+
+class AsistenciaRealUpdate(BaseModel):
+    empresa_id: int | None = None
+    grupo_id: int | None = None
+    empresa_nombre_raw: str | None = None
+    estudiantes_reales: int | None = None
+    padres_reales: int | None = None
+    staff_reales: int | None = None
+    total_real: int | None = None
+    firmado_por: str | None = None
+    observaciones: str | None = None

@@ -28,6 +28,7 @@ import CardapioPublico from "./pages/CardapioPublico";
 import CardapioSinAlcohol from "./pages/CardapioSinAlcohol";
 import AdminCardapio from "./pages/AdminCardapio";
 import ControlConsumosEmpresa from "./pages/ControlConsumosEmpresa";
+import AsistenciaReal from "./pages/AsistenciaReal";
 
 const hasStoredRole = (role) => {
   const storedRole = localStorage.getItem("auth_role");
@@ -97,6 +98,7 @@ export default function App() {
         <Route element={<Protected allow={["admin", "equipo"]}><Layout /></Protected>}>
           <Route path="/vouchers/planilla" element={<VouchersPlanilla />} />
           <Route path="/panel/validar" element={<ValidarQR />} />
+          <Route path="/asistencias-reales" element={<AsistenciaReal />} />
         </Route>
 
         {/* Resto de rutas solo para admin */}

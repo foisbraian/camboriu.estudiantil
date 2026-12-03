@@ -147,10 +147,16 @@ export default function SelectorInicio() {
             path: "/vouchers/planilla",
             color: "#ec4899",
         },
+        {
+            title: "🌙 Planillas Boliches (Real)",
+            desc: "Comparar reservas vs planillas nocturnas firmadas para agilizar liquidaciones.",
+            path: "/asistencias-reales",
+            color: "#6366f1",
+        },
     ];
 
     const cards = isEquipo 
-        ? allCards.filter(c => c.path === "/calendario" || c.path === "/panel/validar" || c.path === "/vouchers/planilla")
+        ? allCards.filter(c => c.path === "/calendario" || c.path === "/panel/validar" || c.path === "/vouchers/planilla" || c.path === "/asistencias-reales")
         : allCards;
 
     return (

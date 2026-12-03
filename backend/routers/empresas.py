@@ -152,10 +152,12 @@ def eliminar_empresa(empresa_id: int, db: Session = Depends(get_db)):
             db.query(models.Asignacion).filter(models.Asignacion.id.in_(asignacion_ids)).delete(synchronize_session=False)
         db.query(models.Grupo).filter(models.Grupo.id.in_(grupo_ids)).delete(synchronize_session=False)
 
+    db.query(models.AsistenciaReal).filter(models.AsistenciaReal.empresa_id == empresa_id).delete(synchronize_session=False)
     db.query(models.Voucher).filter(models.Voucher.empresa_id == empresa_id).delete(synchronize_session=False)
 
     fecha_privada_ids = [fid for (fid,) in db.query(models.FechaEvento.id).filter(models.FechaEvento.empresa_privada_id == empresa_id).all()]
     if fecha_privada_ids:
+        db.query(models.AsistenciaReal).filter(models.AsistenciaReal.fecha_evento_id.in_(fecha_privada_ids)).delete(synchronize_session=False)
         db.query(models.Voucher).filter(models.Voucher.fecha_evento_id.in_(fecha_privada_ids)).delete(synchronize_session=False)
         asignacion_privada_ids = [aid for (aid,) in db.query(models.Asignacion.id).filter(models.Asignacion.fecha_evento_id.in_(fecha_privada_ids)).all()]
         if asignacion_privada_ids:

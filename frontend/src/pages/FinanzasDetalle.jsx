@@ -20,6 +20,7 @@ export default function FinanzasDetalle() {
     const [grupoDetalle, setGrupoDetalle] = useState(null); // Para el modal de detalle del grupo
     const [loadingDetalle, setLoadingDetalle] = useState(false);
     const [pagantesFinalesForm, setPagantesFinalesForm] = useState({});
+    const [comparativaReal, setComparativaReal] = useState(null);
 
     const [preciosMensuales, setPreciosMensuales] = useState([]);
     const [nuevoMensualForm, setNuevoMensualForm] = useState({
@@ -323,6 +324,13 @@ export default function FinanzasDetalle() {
 
             const resM = await api.get(`/finanzas/config/${id}/mensuales`);
             setPreciosMensuales(resM.data);
+
+            try {
+                const resComp = await api.get(`/asistencias-reales/empresa/${id}?solo_discos=true`);
+                setComparativaReal(resComp.data);
+            } catch (_) {
+                setComparativaReal(null);
+            }
 
             // Si el modal está abierto, refrescar también sus asignaciones
             if (grupoDetalle && grupoDetalle.grupo) {
@@ -1214,6 +1222,102 @@ export default function FinanzasDetalle() {
                     </div>
                 </div>
             </div>
+
+            {/* COMPARATIVA RESERVA VS PLANILLA REAL EN BOLICHES */}
+            {comparativaReal && comparativaReal.noches && comparativaReal.noches.length > 0 && (
+                <div style={{ background: "white", padding: 28, borderRadius: 12, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)", marginBottom: 30 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+                        <div>
+                            <h3 style={{ margin: 0, color: "#0f172a" }}>🌙 Reserva vs Asistencia Real en Boliches (Planillas Firmadas)</h3>
+                            <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                                Noches con planilla cargada: <strong>{comparativaReal.resumen.noches_con_planilla} / {comparativaReal.resumen.total_noches}</strong>
+                                {" · "}Reservado (noches cargadas): <strong>{comparativaReal.resumen.reservado_noches_con_planilla}</strong>
+                                {" · "}Real: <strong style={{ color: "#047857" }}>{comparativaReal.resumen.real_total}</strong>
+                                {" · "}Diferencia: <strong>{comparativaReal.resumen.diferencia_noches_cargadas > 0 ? `+${comparativaReal.resumen.diferencia_noches_cargadas}` : comparativaReal.resumen.diferencia_noches_cargadas}</strong>
+                            </p>
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                                onClick={() => window.open(`${BASE_URL}/asistencias-reales/empresa/${id}/excel?solo_discos=true`, "_blank")}
+                                style={{ padding: "7px 13px", background: "#16a34a", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: "0.82rem", fontWeight: 600 }}
+                            >
+                                📊 Excel Comparativo
+                            </button>
+                            <button
+                                onClick={() => navigate(`/asistencias-reales?empresa_id=${id}`)}
+                                style={{ padding: "7px 13px", background: "#4f46e5", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontSize: "0.82rem", fontWeight: 600 }}
+                            >
+                                ⚙️ Editar / Cargar Planillas
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem" }}>
+                            <thead>
+                                <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Fecha</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Boliche</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Grupos</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Reservado</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Real Planilla</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Diferencia</th>
+                                    <th style={{ padding: "10px 12px", borderBottom: "2px solid #e2e8f0" }}>Firmado / Obs</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {comparativaReal.noches.map((n) => (
+                                    <tr key={n.fecha_evento_id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                        <td style={{ padding: "9px 12px", fontWeight: 600 }}>{n.fecha}</td>
+                                        <td style={{ padding: "9px 12px" }}>
+                                            <strong>{n.evento_nombre}</strong>
+                                            {n.tematica && <div style={{ fontSize: "0.75rem", color: "#64748b" }}>{n.tematica}</div>}
+                                        </td>
+                                        <td style={{ padding: "9px 12px", fontSize: "0.78rem", color: "#475569" }}>
+                                            {n.reservado.grupos.map((g, i) => (
+                                                <div key={i}>{g.grupo_nombre} ({g.total})</div>
+                                            ))}
+                                        </td>
+                                        <td style={{ padding: "9px 12px" }}>
+                                            <strong style={{ color: "#1e40af" }}>{n.reservado.total}</strong>
+                                            <div style={{ fontSize: "0.74rem", color: "#64748b" }}>
+                                                {n.reservado.estudiantes} PAX · {n.reservado.padres} P · {n.reservado.staff} St
+                                            </div>
+                                        </td>
+                                        <td style={{ padding: "9px 12px" }}>
+                                            {n.real.cargado ? (
+                                                <>
+                                                    <strong style={{ color: "#047857" }}>{n.real.total}</strong>
+                                                    <div style={{ fontSize: "0.74rem", color: "#475569" }}>
+                                                        {n.real.estudiantes} PAX · {n.real.padres} P · {n.real.staff} St
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <span style={{ color: "#94a3b8" }}>Pendiente</span>
+                                            )}
+                                        </td>
+                                        <td style={{ padding: "9px 12px" }}>
+                                            {n.diferencia ? (
+                                                <span style={{
+                                                    padding: "2px 8px", borderRadius: 999, fontWeight: 700, fontSize: "0.76rem",
+                                                    background: n.diferencia.total === 0 ? "#dcfce7" : n.diferencia.total > 0 ? "#dbeafe" : "#fee2e2",
+                                                    color: n.diferencia.total === 0 ? "#16a34a" : n.diferencia.total > 0 ? "#2563eb" : "#dc2626",
+                                                }}>
+                                                    {n.diferencia.total > 0 ? `+${n.diferencia.total}` : n.diferencia.total}
+                                                </span>
+                                            ) : "—"}
+                                        </td>
+                                        <td style={{ padding: "9px 12px", fontSize: "0.78rem", color: "#475569" }}>
+                                            {n.real.firmado_por && <div>✍️ {n.real.firmado_por}</div>}
+                                            {n.real.observaciones && <div>{n.real.observaciones}</div>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
 
             {/* LISTADO DE PAGOS */}
             <div style={{ background: "white", padding: 30, borderRadius: 12, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)" }}>

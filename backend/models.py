@@ -594,3 +594,32 @@ class ItemCardapio(Base):
     precio = Column(Float, nullable=False)
     orden = Column(Integer, default=0)          # para ordenar items dentro de la sección
     activo = Column(Boolean, default=True)
+
+
+# =============================
+# ASISTENCIA REAL EN EVENTO (Planilla nocturna firmada / Claude MCP)
+# =============================
+
+class AsistenciaReal(Base):
+    __tablename__ = "asistencias_reales"
+
+    id = Column(Integer, primary_key=True)
+    fecha_evento_id = Column(Integer, ForeignKey("fechas_evento.id", ondelete="CASCADE"), nullable=False, index=True)
+    empresa_id = Column(Integer, ForeignKey("empresas.id", ondelete="CASCADE"), nullable=True, index=True)
+    grupo_id = Column(Integer, ForeignKey("grupos.id", ondelete="CASCADE"), nullable=True)
+
+    empresa_nombre_raw = Column(String, nullable=True)
+    estudiantes_reales = Column(Integer, default=0)
+    padres_reales = Column(Integer, default=0)
+    staff_reales = Column(Integer, default=0)
+    total_real = Column(Integer, default=0)
+
+    firmado_por = Column(String, nullable=True)
+    observaciones = Column(String, nullable=True)
+    origen = Column(String, default="CLAUDE_MCP")  # "CLAUDE_MCP" | "MANUAL"
+    cargado_en = Column(DateTime, default=datetime.utcnow)
+    actualizado_en = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    fecha_evento = relationship("FechaEvento", foreign_keys=[fecha_evento_id])
+    empresa = relationship("Empresa", foreign_keys=[empresa_id])
+    grupo = relationship("Grupo", foreign_keys=[grupo_id])
