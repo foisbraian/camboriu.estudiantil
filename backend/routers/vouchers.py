@@ -111,10 +111,16 @@ def generate_unique_token(db: Optional[Session] = None):
 
 def obtener_pax_voucher(asignacion: models.Asignacion) -> int:
     """Retorna la cantidad exacta de PAX que corresponde a este voucher.
-    Si la asignación tiene pax_asignados explícitos (ej: opcional vendido para 30 pax),
-    retorna esa cantidad. Si no, busca el pagantes_finales del grupo para ese servicio.
+    Si la asignación tiene desglose explícito o pax_asignados explícitos (ej: opcional vendido),
+    retorna esa cantidad. Si no, busca el desglose o pagantes_finales del grupo para ese servicio.
     Por defecto retorna grupo.cantidad_pax.
     """
+    a_est = getattr(asignacion, "estudiantes_asignados", None)
+    a_pdr = getattr(asignacion, "padres_asignados", None)
+    a_gui = getattr(asignacion, "guias_asignados", None)
+    if a_est is not None or a_pdr is not None or a_gui is not None:
+        return max(0, int(a_est or 0)) + max(0, int(a_pdr or 0)) + max(0, int(a_gui or 0))
+
     if asignacion.pax_asignados and asignacion.pax_asignados > 0:
         return asignacion.pax_asignados
 
@@ -126,6 +132,13 @@ def obtener_pax_voucher(asignacion: models.Asignacion) -> int:
         tipo = ""
         if asignacion.fecha_evento and asignacion.fecha_evento.evento:
             tipo = (asignacion.fecha_evento.evento.tipo or "").upper()
+
+        if tipo == "DISCO":
+            g_est = getattr(grupo, "disco_opcional_estudiantes", None)
+            g_pdr = getattr(grupo, "disco_opcional_padres", None)
+            g_gui = getattr(grupo, "disco_opcional_guias", None)
+            if g_est is not None or g_pdr is not None or g_gui is not None:
+                return max(0, int(g_est or 0)) + max(0, int(g_pdr or 0)) + max(0, int(g_gui or 0))
 
         TIPO_A_CAMPO_PAX = {
             "HIELO":         "pagantes_finales_hielo",
@@ -157,6 +170,38 @@ def obtener_desglose_asignacion(asignacion: models.Asignacion) -> tuple[int, int
     """Retorna (estudiantes/pax, padres, staff) para una asignación."""
     es_opc = bool(getattr(asignacion, "es_opcional", False))
     if es_opc:
+        a_est = getattr(asignacion, "estudiantes_asignados", None)
+        a_pdr = getattr(asignacion, "padres_asignados", None)
+        a_gui = getattr(asignacion, "guias_asignados", None)
+        if a_est is not None or a_pdr is not None or a_gui is not None:
+            return (
+                max(0, int(a_est or 0)),
+                max(0, int(a_pdr or 0)),
+                max(0, int(a_gui or 0)),
+            )
+        if asignacion.pax_asignados and asignacion.pax_asignados > 0:
+            return (int(asignacion.pax_asignados), 0, 0)
+        grupo = asignacion.grupo
+        tipo = ""
+        if asignacion.fecha_evento and asignacion.fecha_evento.evento:
+            tipo = (asignacion.fecha_evento.evento.tipo or "").upper()
+        if tipo == "DISCO" and grupo:
+            g_est = getattr(grupo, "disco_opcional_estudiantes", None)
+            g_pdr = getattr(grupo, "disco_opcional_padres", None)
+            g_gui = getattr(grupo, "disco_opcional_guias", None)
+            if g_est is not None or g_pdr is not None or g_gui is not None:
+                return (
+                    max(0, int(g_est or 0)),
+                    max(0, int(g_pdr or 0)),
+                    max(0, int(g_gui or 0)),
+                )
+            if getattr(grupo, "pagantes_finales_disco_opcional", None):
+                return (int(grupo.pagantes_finales_disco_opcional), 0, 0)
+            return (
+                grupo.cantidad_estudiantes or 0,
+                grupo.cantidad_padres or 0,
+                grupo.cantidad_guias or 0,
+            )
         return (obtener_pax_voucher(asignacion), 0, 0)
     grupo = asignacion.grupo
     if not grupo:
@@ -1429,7 +1474,8 @@ def reporte_vouchers(
         scan_fecha = scan_dt.date().isoformat() if scan_dt else None
         scan_hora = scan_dt.strftime("%H:%M:%S") if scan_dt else None
 
-        pax_voucher_val = obtener_pax_voucher(asignacion)
+        est_v, pdr_v, gui_v = obtener_desglose_asignacion(asignacion)
+        pax_voucher_val = est_v + pdr_v + gui_v
         es_opc_val = bool(getattr(asignacion, "es_opcional", False))
 
         resultados.append({
@@ -1445,9 +1491,9 @@ def reporte_vouchers(
             "grupo": grupo.nombre,
             "grupo_id": grupo.id,
             "es_opcional": es_opc_val,
-            "estudiantes": pax_voucher_val if es_opc_val else (grupo.cantidad_estudiantes or 0),
-            "padres": 0 if es_opc_val else (grupo.cantidad_padres or 0),
-            "guias": 0 if es_opc_val else (grupo.cantidad_guias or 0),
+            "estudiantes": est_v,
+            "padres": pdr_v,
+            "guias": gui_v,
             "pax": pax_voucher_val,
         })
 
@@ -1517,7 +1563,8 @@ def exportar_reporte_vouchers_excel(
         scan_dt = parse_fecha_uso(voucher.fecha_uso)
         scan_fecha = scan_dt.date().isoformat() if scan_dt else None
         scan_hora = scan_dt.strftime("%H:%M:%S") if scan_dt else None
-        pax_excel = obtener_pax_voucher(asignacion)
+        est_x, pdr_x, gui_x = obtener_desglose_asignacion(asignacion)
+        pax_excel = est_x + pdr_x + gui_x
         es_opc_excel = bool(getattr(asignacion, "es_opcional", False))
 
         ws.append([
@@ -1528,9 +1575,9 @@ def exportar_reporte_vouchers_excel(
             evento.tipo if evento else "",
             empresa.nombre if empresa else "",
             grupo.nombre,
-            pax_excel if es_opc_excel else (grupo.cantidad_estudiantes or 0),
-            0 if es_opc_excel else (grupo.cantidad_padres or 0),
-            0 if es_opc_excel else (grupo.cantidad_guias or 0),
+            est_x,
+            pdr_x,
+            gui_x,
             pax_excel
         ])
 
@@ -1636,7 +1683,8 @@ def _obtener_datos_consumos_empresa(codigo_acceso: str, db: Session):
             scan_fecha_str = scan_dt.strftime("%d/%m/%Y") if scan_dt else (voucher.fecha_uso[:10] if voucher.fecha_uso else "-")
             scan_hora_str = scan_dt.strftime("%H:%M:%S") if scan_dt else (voucher.fecha_uso[11:19] if voucher.fecha_uso and len(voucher.fecha_uso) >= 19 else "-")
 
-            pax_val = obtener_pax_voucher(asig)
+            est_c, pdr_c, gui_c = obtener_desglose_asignacion(asig)
+            pax_val = est_c + pdr_c + gui_c
             es_opc = bool(getattr(asig, "es_opcional", False))
 
             resumen_tipos[tipo_upper] = resumen_tipos.get(tipo_upper, 0) + pax_val
@@ -1659,9 +1707,9 @@ def _obtener_datos_consumos_empresa(codigo_acceso: str, db: Session):
                 "grupo": grupo.nombre,
                 "grupo_id": grupo.id,
                 "pax": pax_val,
-                "estudiantes": pax_val if es_opc else (grupo.cantidad_estudiantes or 0),
-                "padres": 0 if es_opc else (grupo.cantidad_padres or 0),
-                "guias": 0 if es_opc else (grupo.cantidad_guias or 0),
+                "estudiantes": est_c,
+                "padres": pdr_c,
+                "guias": gui_c,
                 "es_opcional": es_opc,
                 "estado": "VALIDADO EN PUERTA",
             })

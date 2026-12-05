@@ -428,7 +428,7 @@ export default function ControlConsumosEmpresa() {
                         <span style={{ fontWeight: 800, fontSize: "0.95rem", color: "#0f172a" }}>
                           {item.pax}
                         </span>
-                        {!item.es_opcional && item.tipo !== "COMIDA" && (
+                        {item.tipo !== "COMIDA" && (!item.es_opcional || item.padres > 0 || item.guias > 0) && (
                           <div style={{ fontSize: "0.7rem", color: "#64748b" }}>
                             {item.estudiantes}E · {item.padres}P · {item.guias}G
                           </div>

@@ -251,33 +251,94 @@ def delete_pago(pago_id: int, db: Session = Depends(get_db)):
 # SUMMARY & DASHBOARD
 # =============================
 
+def calcular_pax_cobrar_desglose(estudiantes: int, padres: int, guias: int, ratio: int, padres_gratis: bool, guias_gratis: bool) -> dict:
+    """
+    Calcula cuántos pax se deben cobrar basándose en liberados.
+    - Ratio (X:1) libera 1 adulto por cada X estudiantes.
+    - padres_gratis/guias_gratis libera a todo ese grupo.
+    """
+    est = max(0, int(estudiantes or 0))
+    pdr = max(0, int(padres or 0))
+    gui = max(0, int(guias or 0))
+
+    r = int(ratio or 0)
+    p_gratis = bool(padres_gratis)
+    g_gratis = bool(guias_gratis)
+
+    # Adultos que potencialmente pagan
+    adultos_pagantes = 0
+    if not p_gratis:
+        adultos_pagantes += pdr
+    if not g_gratis:
+        adultos_pagantes += gui
+
+    # Aplicar ratio sobre los adultos que quedaron
+    if r > 0 and est > 0:
+        liberados_por_ratio = est // r
+        adultos_pagantes = max(0, adultos_pagantes - liberados_por_ratio)
+
+    pagantes = est + adultos_pagantes
+    total_original = est + pdr + gui
+    return {
+        "estudiantes": est,
+        "padres": pdr,
+        "guias": gui,
+        "total_original": total_original,
+        "pagantes": pagantes,
+        "liberados": max(0, total_original - pagantes),
+    }
+
+
 def calcular_pax_cobrar(grupo, ratio: int, padres_gratis: bool, guias_gratis: bool):
     """
     Calcula cuántos pax se deben cobrar basándose en liberados.
     - Ratio (X:1) libera 1 adulto por cada X estudiantes.
     - padres_gratis/guias_gratis libera a todo ese grupo.
     """
-    estudiantes = (grupo.cantidad_estudiantes or 0)
-    padres = (grupo.cantidad_padres or 0)
-    guias = (grupo.cantidad_guias or 0)
-    
-    r = (ratio or 0)
-    p_gratis = bool(padres_gratis)
-    g_gratis = bool(guias_gratis)
-    
-    # Adultos que potencialmente pagan
-    adultos_pagantes = 0
-    if not p_gratis:
-        adultos_pagantes += padres
-    if not g_gratis:
-        adultos_pagantes += guias
-        
-    # Aplicar ratio sobre los adultos que quedaron
-    if r > 0 and estudiantes > 0:
-        liberados_por_ratio = estudiantes // r
-        adultos_pagantes = max(0, adultos_pagantes - liberados_por_ratio)
-        
-    return estudiantes + adultos_pagantes
+    return calcular_pax_cobrar_desglose(
+        getattr(grupo, "cantidad_estudiantes", 0) or 0,
+        getattr(grupo, "cantidad_padres", 0) or 0,
+        getattr(grupo, "cantidad_guias", 0) or 0,
+        ratio,
+        padres_gratis,
+        guias_gratis,
+    )["pagantes"]
+
+
+def _get_desglose_disco_opcional_asignacion(a, g) -> tuple[int, int, int]:
+    """Obtiene (estudiantes, padres, guias) para una asignación opcional de DISCO."""
+    if a is not None:
+        a_est = getattr(a, "estudiantes_asignados", None)
+        a_pdr = getattr(a, "padres_asignados", None)
+        a_gui = getattr(a, "guias_asignados", None)
+        if a_est is not None or a_pdr is not None or a_gui is not None:
+            return (
+                max(0, int(a_est or 0)),
+                max(0, int(a_pdr or 0)),
+                max(0, int(a_gui or 0)),
+            )
+
+    if g is not None:
+        g_est = getattr(g, "disco_opcional_estudiantes", None)
+        g_pdr = getattr(g, "disco_opcional_padres", None)
+        g_gui = getattr(g, "disco_opcional_guias", None)
+        if g_est is not None or g_pdr is not None or g_gui is not None:
+            return (
+                max(0, int(g_est or 0)),
+                max(0, int(g_pdr or 0)),
+                max(0, int(g_gui or 0)),
+            )
+
+    if a is not None and getattr(a, "pax_asignados", None) is not None and a.pax_asignados > 0:
+        return (int(a.pax_asignados), 0, 0)
+
+    if g is not None:
+        return (
+            max(0, int(getattr(g, "cantidad_estudiantes", 0) or 0)),
+            max(0, int(getattr(g, "cantidad_padres", 0) or 0)),
+            max(0, int(getattr(g, "cantidad_guias", 0) or 0)),
+        )
+    return (0, 0, 0)
 
 def _get_pagantes_finales_por_servicio(grupo, servicio_key: str):
     legacy = grupo.pagantes_finales
@@ -393,14 +454,6 @@ def get_resumen_empresa(empresa_id: int, db: Session = Depends(get_db)):
                 pax_cobrar = _aplicar_pagantes_override(pax_cobrar, g, "disco")
                 p_disco = obtener_precio_servicio_grupo(g, "disco", config.precio_disco_individual or 0, config)
                 agregar_servicio("Discotecas", "disco", f"{g.discos_compradas} unidades", p_disco, g.discos_compradas, pax_cobrar)
-
-            # Discos opcionales (compra extra, precio diferente)
-            discos_opcionales = getattr(g, "discos_opcionales", 0) or 0
-            if discos_opcionales > 0:
-                pax_cobrar_opc = calcular_pax_cobrar(g, config.disco_liberados_ratio, config.disco_padres_gratis, config.disco_guias_gratis)
-                pax_cobrar_opc = _aplicar_pagantes_override(pax_cobrar_opc, g, "disco_opcional")
-                p_disco_opc = obtener_precio_servicio_grupo(g, "disco_opcional", getattr(config, "precio_disco_opcional", 0) or 0, config)
-                agregar_servicio("Discotecas Opcionales", "disco_opcional", f"{discos_opcionales} unidades (opcional vendida)", p_disco_opc, discos_opcionales, pax_cobrar_opc)
             
             # Parque
             if g.parque_con_comida or db.query(models.FechaEvento).join(models.Asignacion).filter(models.Asignacion.grupo_id == g.id).join(models.Evento).filter(models.Evento.tipo == "PARQUE").first():
@@ -465,6 +518,57 @@ def get_resumen_empresa(empresa_id: int, db: Session = Depends(get_db)):
                     descripcion_pool = "Acceso sin comida"
                     s_key_pool = "pool_sin_comida"
                 agregar_servicio("Pool / Water", s_key_pool, descripcion_pool, p_pool, 1, pax_cobrar)
+
+        # Discos opcionales (compra extra, fuera de combo o individual, con su propia liberación)
+        discos_opcionales = getattr(g, "discos_opcionales", 0) or 0
+        if discos_opcionales > 0:
+            p_disco_opc = obtener_precio_servicio_grupo(g, "disco_opcional", getattr(config, "precio_disco_opcional", 0) or 0, config)
+            asigs_opc_disco = [
+                a for a in (g.asignaciones or [])
+                if getattr(a, "es_opcional", False)
+                and a.fecha_evento
+                and a.fecha_evento.evento
+                and (a.fecha_evento.evento.tipo or "").upper() == "DISCO"
+            ]
+            asigs_opc_disco.sort(key=lambda a: a.fecha_evento.fecha if a.fecha_evento else date.max)
+
+            def _emitir_disco_opc(est_o, pdr_o, gui_o, cant_o, desc_o):
+                calc_opc = calcular_pax_cobrar_desglose(
+                    est_o, pdr_o, gui_o,
+                    config.disco_liberados_ratio, config.disco_padres_gratis, config.disco_guias_gratis
+                )
+                pax_cobrar_opc = _aplicar_pagantes_override(calc_opc["pagantes"], g, "disco_opcional")
+                agregar_servicio(
+                    "Discotecas Opcionales",
+                    "disco_opcional",
+                    desc_o,
+                    p_disco_opc,
+                    cant_o,
+                    pax_cobrar_opc,
+                    s_extra={
+                        "estudiantes": est_o,
+                        "padres": pdr_o,
+                        "guias": gui_o,
+                        "pax_original": calc_opc["total_original"],
+                        "liberados": calc_opc["liberados"],
+                    }
+                )
+
+            desgloses_asigs = [_get_desglose_disco_opcional_asignacion(a, g) for a in asigs_opc_disco]
+            if len(asigs_opc_disco) > 1 and len(set(desgloses_asigs)) > 1:
+                for idx_a, a_opc in enumerate(asigs_opc_disco):
+                    est_opc, pdr_opc, gui_opc = desgloses_asigs[idx_a]
+                    ev_nom = a_opc.fecha_evento.evento.nombre if a_opc.fecha_evento and a_opc.fecha_evento.evento else "Disco"
+                    ev_fec = str(a_opc.fecha_evento.fecha) if a_opc.fecha_evento else ""
+                    _emitir_disco_opc(est_opc, pdr_opc, gui_opc, 1, f"1 unidad ({ev_nom} {ev_fec} · opcional)")
+                restantes = discos_opcionales - len(asigs_opc_disco)
+                if restantes > 0:
+                    est_opc, pdr_opc, gui_opc = _get_desglose_disco_opcional_asignacion(None, g)
+                    _emitir_disco_opc(est_opc, pdr_opc, gui_opc, restantes, f"{restantes} unidades (opcional vendida)")
+            else:
+                ref_asig = asigs_opc_disco[0] if asigs_opc_disco else None
+                est_opc, pdr_opc, gui_opc = _get_desglose_disco_opcional_asignacion(ref_asig, g)
+                _emitir_disco_opc(est_opc, pdr_opc, gui_opc, discos_opcionales, f"{discos_opcionales} unidades (opcional vendida)")
 
         tiene_cena = g.cena_velas or db.query(models.FechaEvento).join(models.Asignacion).filter(models.Asignacion.grupo_id == g.id).join(models.Evento).filter(models.Evento.tipo == "CENA").first()
         if tiene_cena and not (config.es_combo and config.combo_cena_velas):
@@ -677,8 +781,12 @@ def get_asignaciones_pagadas(empresa_id: int, db: Session):
 
                 # Si es disco opcional vendida, costo según precio_disco_opcional
                 if getattr(a, "es_opcional", False) and tipo == "DISCO":
-                    pax_opc = calcular_pax_cobrar(g, config.disco_liberados_ratio, config.disco_padres_gratis, config.disco_guias_gratis)
-                    pax_opc = _aplicar_pagantes_override(pax_opc, g, "disco_opcional")
+                    est_opc, pdr_opc, gui_opc = _get_desglose_disco_opcional_asignacion(a, g)
+                    calc_opc = calcular_pax_cobrar_desglose(
+                        est_opc, pdr_opc, gui_opc,
+                        config.disco_liberados_ratio, config.disco_padres_gratis, config.disco_guias_gratis
+                    )
+                    pax_opc = _aplicar_pagantes_override(calc_opc["pagantes"], g, "disco_opcional")
                     p_opc = obtener_precio_servicio_grupo(g, "disco_opcional", getattr(config, "precio_disco_opcional", 0) or 0, config)
                     costo = pax_opc * p_opc
                 # Resolucion de combo (eventos incluidos en combo que no sean opcionales)
@@ -832,10 +940,21 @@ def get_asignaciones_pagadas(empresa_id: int, db: Session):
         return {}
 
 def _get_pax_asignacion(a, grupo):
+    a_est = getattr(a, "estudiantes_asignados", None)
+    a_pdr = getattr(a, "padres_asignados", None)
+    a_gui = getattr(a, "guias_asignados", None)
+    if a_est is not None or a_pdr is not None or a_gui is not None:
+        return (a_est or 0) + (a_pdr or 0) + (a_gui or 0)
     if a.pax_asignados is not None and a.pax_asignados > 0:
         return a.pax_asignados
     if getattr(a, "es_opcional", False) and a.fecha_evento and a.fecha_evento.evento:
         tipo_u = (a.fecha_evento.evento.tipo or "").upper()
+        if tipo_u == "DISCO" and grupo is not None:
+            g_est = getattr(grupo, "disco_opcional_estudiantes", None)
+            g_pdr = getattr(grupo, "disco_opcional_padres", None)
+            g_gui = getattr(grupo, "disco_opcional_guias", None)
+            if g_est is not None or g_pdr is not None or g_gui is not None:
+                return (g_est or 0) + (g_pdr or 0) + (g_gui or 0)
         TIPO_A_CAMPO_PAX = {
             "HIELO":         "pagantes_finales_hielo",
             "CENA":          "pagantes_finales_cena",

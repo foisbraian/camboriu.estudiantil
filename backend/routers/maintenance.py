@@ -344,6 +344,36 @@ MIGRATIONS = [
         "sqlite": "ALTER TABLE fechas_evento ADD COLUMN cantidad_ambulancias INTEGER",
         "postgres": "ALTER TABLE fechas_evento ADD COLUMN IF NOT EXISTS cantidad_ambulancias INTEGER",
     },
+    {
+        "name": "grupos.disco_opcional_estudiantes",
+        "sqlite": "ALTER TABLE grupos ADD COLUMN disco_opcional_estudiantes INTEGER",
+        "postgres": "ALTER TABLE grupos ADD COLUMN IF NOT EXISTS disco_opcional_estudiantes INTEGER",
+    },
+    {
+        "name": "grupos.disco_opcional_padres",
+        "sqlite": "ALTER TABLE grupos ADD COLUMN disco_opcional_padres INTEGER",
+        "postgres": "ALTER TABLE grupos ADD COLUMN IF NOT EXISTS disco_opcional_padres INTEGER",
+    },
+    {
+        "name": "grupos.disco_opcional_guias",
+        "sqlite": "ALTER TABLE grupos ADD COLUMN disco_opcional_guias INTEGER",
+        "postgres": "ALTER TABLE grupos ADD COLUMN IF NOT EXISTS disco_opcional_guias INTEGER",
+    },
+    {
+        "name": "asignaciones.estudiantes_asignados",
+        "sqlite": "ALTER TABLE asignaciones ADD COLUMN estudiantes_asignados INTEGER",
+        "postgres": "ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS estudiantes_asignados INTEGER",
+    },
+    {
+        "name": "asignaciones.padres_asignados",
+        "sqlite": "ALTER TABLE asignaciones ADD COLUMN padres_asignados INTEGER",
+        "postgres": "ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS padres_asignados INTEGER",
+    },
+    {
+        "name": "asignaciones.guias_asignados",
+        "sqlite": "ALTER TABLE asignaciones ADD COLUMN guias_asignados INTEGER",
+        "postgres": "ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS guias_asignados INTEGER",
+    },
 ]
 
 

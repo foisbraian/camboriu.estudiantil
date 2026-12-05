@@ -115,6 +115,9 @@ def editar_grupo(grupo_id: int, data: schemas.GrupoUpdate, db: Session = Depends
     grupo.pagantes_finales_quinta_comida = data.pagantes_finales_quinta_comida
     grupo.pagantes_finales_multiparque = data.pagantes_finales_multiparque
     grupo.pagantes_finales_disco_opcional = data.pagantes_finales_disco_opcional
+    grupo.disco_opcional_estudiantes = data.disco_opcional_estudiantes
+    grupo.disco_opcional_padres = data.disco_opcional_padres
+    grupo.disco_opcional_guias = data.disco_opcional_guias
 
     db.commit()
     db.refresh(grupo)

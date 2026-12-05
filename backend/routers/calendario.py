@@ -44,11 +44,163 @@ class AsignarEventoBody(BaseModel):
     es_opcional: bool = False
     horario: Optional[str] = None
     pax_opcional: Optional[int] = None
+    pax_opcional_estudiantes: Optional[int] = None
+    pax_opcional_padres: Optional[int] = None
+    pax_opcional_guias: Optional[int] = None
 
 
 class EditarAsignacionBody(BaseModel):
     es_opcional: bool
     pax_opcional: Optional[int] = None  # Cantidad de PAX que compraron el servicio opcional
+    pax_opcional_estudiantes: Optional[int] = None
+    pax_opcional_padres: Optional[int] = None
+    pax_opcional_guias: Optional[int] = None
+
+
+def _extraer_desglose_opcional(asignacion, grupo, tipo_asig: str, campo_pax: Optional[str] = None):
+    """Retorna (est, pdr, gui, total, tiene_desglose) para una asignación opcional."""
+    a_est = getattr(asignacion, "estudiantes_asignados", None)
+    a_pdr = getattr(asignacion, "padres_asignados", None)
+    a_gui = getattr(asignacion, "guias_asignados", None)
+    if a_est is not None or a_pdr is not None or a_gui is not None:
+        est = max(0, int(a_est or 0))
+        pdr = max(0, int(a_pdr or 0))
+        gui = max(0, int(a_gui or 0))
+        return est, pdr, gui, (est + pdr + gui), True
+
+    if tipo_asig == "DISCO" and grupo is not None:
+        g_est = getattr(grupo, "disco_opcional_estudiantes", None)
+        g_pdr = getattr(grupo, "disco_opcional_padres", None)
+        g_gui = getattr(grupo, "disco_opcional_guias", None)
+        if g_est is not None or g_pdr is not None or g_gui is not None:
+            est = max(0, int(g_est or 0))
+            pdr = max(0, int(g_pdr or 0))
+            gui = max(0, int(g_gui or 0))
+            return est, pdr, gui, (est + pdr + gui), True
+
+    pax = getattr(asignacion, "pax_asignados", None)
+    if pax is None and grupo is not None and campo_pax:
+        pax = getattr(grupo, campo_pax, None)
+    return None, None, None, pax, False
+
+
+TIPO_A_CAMPO_PAX = {
+    "HIELO":         "pagantes_finales_hielo",
+    "CENA":          "pagantes_finales_cena",
+    "POOL":          "pagantes_finales_pool",
+    "ZACARIAS":      "pagantes_finales_zacarias",
+    "PARQUE":        "pagantes_finales_parque",
+    "CAMPAMENTO":    "pagantes_finales_campamento",
+    "SURF":          "pagantes_finales_surf",
+    "UNIPRAIAS":     "pagantes_finales_unipraias",
+    "BETO":          "pagantes_finales_beto",
+    "BARCO":         "pagantes_finales_barco",
+    "CRISTO":        "pagantes_finales_cristo",
+    "SUNSET":        "pagantes_finales_sunset",
+    "QUINTA_COMIDA": "pagantes_finales_quinta_comida",
+    "MULTIPARQUE":   "pagantes_finales_multiparque",
+    "DISCO":         "pagantes_finales_disco_opcional",
+}
+
+
+def _aplicar_opcional_asignacion(
+    asig,
+    grupo,
+    tipo_servicio: str,
+    es_opcional: bool,
+    pax_opcional: Optional[int],
+    pax_opc_est: Optional[int],
+    pax_opc_pdr: Optional[int],
+    pax_opc_gui: Optional[int],
+    db: Session,
+    copiar_de_grupo_si_vacio: bool = False,
+):
+    """Aplica estado opcional y desglose (PAX, acompañantes, guías/staff) a una asignación y sincroniza con Grupo."""
+    tipo_u = (tipo_servicio or "").upper()
+    asig.es_opcional = bool(es_opcional)
+
+    if not es_opcional:
+        asig.pax_asignados = None
+        asig.estudiantes_asignados = None
+        asig.padres_asignados = None
+        asig.guias_asignados = None
+        if grupo:
+            campo = TIPO_A_CAMPO_PAX.get(tipo_u)
+            if campo and hasattr(grupo, campo) and (pax_opcional is not None or tipo_u == "DISCO"):
+                setattr(grupo, campo, None)
+            if tipo_u == "DISCO":
+                otras_opc = db.query(models.Asignacion).join(models.FechaEvento).join(models.Evento).filter(
+                    models.Asignacion.grupo_id == grupo.id,
+                    models.Asignacion.id != asig.id,
+                    models.Asignacion.es_opcional == True,
+                    models.Evento.tipo == "DISCO",
+                ).first()
+                if not otras_opc:
+                    grupo.disco_opcional_estudiantes = None
+                    grupo.disco_opcional_padres = None
+                    grupo.disco_opcional_guias = None
+        return
+
+    tiene_desglose = (
+        pax_opc_est is not None
+        or pax_opc_pdr is not None
+        or pax_opc_gui is not None
+    )
+
+    if tiene_desglose:
+        est_val = max(0, int(pax_opc_est or 0))
+        pdr_val = max(0, int(pax_opc_pdr or 0))
+        gui_val = max(0, int(pax_opc_gui or 0))
+        total_opc = est_val + pdr_val + gui_val
+
+        if total_opc > 0:
+            asig.estudiantes_asignados = est_val
+            asig.padres_asignados = pdr_val
+            asig.guias_asignados = gui_val
+            asig.pax_asignados = total_opc
+            if grupo and tipo_u == "DISCO":
+                grupo.disco_opcional_estudiantes = est_val
+                grupo.disco_opcional_padres = pdr_val
+                grupo.disco_opcional_guias = gui_val
+                # Limpiar override plano para que finanzas aplique liberación sobre el desglose
+                grupo.pagantes_finales_disco_opcional = None
+        else:
+            asig.estudiantes_asignados = None
+            asig.padres_asignados = None
+            asig.guias_asignados = None
+            asig.pax_asignados = None
+            if grupo and tipo_u == "DISCO":
+                grupo.disco_opcional_estudiantes = None
+                grupo.disco_opcional_padres = None
+                grupo.disco_opcional_guias = None
+                grupo.pagantes_finales_disco_opcional = None
+        return
+
+    if pax_opcional is not None:
+        asig.estudiantes_asignados = None
+        asig.padres_asignados = None
+        asig.guias_asignados = None
+        asig.pax_asignados = pax_opcional if pax_opcional > 0 else None
+        if grupo:
+            campo = TIPO_A_CAMPO_PAX.get(tipo_u)
+            if campo and hasattr(grupo, campo):
+                setattr(grupo, campo, None if pax_opcional == 0 else pax_opcional)
+        return
+
+    if copiar_de_grupo_si_vacio and tipo_u == "DISCO" and grupo is not None:
+        g_est = getattr(grupo, "disco_opcional_estudiantes", None)
+        g_pdr = getattr(grupo, "disco_opcional_padres", None)
+        g_gui = getattr(grupo, "disco_opcional_guias", None)
+        if g_est is not None or g_pdr is not None or g_gui is not None:
+            est_val = max(0, int(g_est or 0))
+            pdr_val = max(0, int(g_pdr or 0))
+            gui_val = max(0, int(g_gui or 0))
+            total_opc = est_val + pdr_val + gui_val
+            if total_opc > 0:
+                asig.estudiantes_asignados = est_val
+                asig.padres_asignados = pdr_val
+                asig.guias_asignados = gui_val
+                asig.pax_asignados = total_opc
 
 
 
@@ -232,11 +384,17 @@ def calendario(
                     "empresaId": e.id,
                     "grupoNombre": g.nombre,
                     "pax": g.cantidad_pax,
+                    "estudiantes": g.cantidad_estudiantes or 0,
+                    "padres": g.cantidad_padres or 0,
+                    "guias": g.cantidad_guias or 0,
                     "fechaEntrada": g.fecha_entrada,
                     "fechaSalida": g.fecha_salida,
                     "permite_alcohol": g.permite_alcohol,
                     "discos_compradas": g.discos_compradas or 0,
                     "discos_opcionales": getattr(g, "discos_opcionales", 0) or 0,
+                    "disco_opcional_estudiantes": getattr(g, "disco_opcional_estudiantes", None),
+                    "disco_opcional_padres": getattr(g, "disco_opcional_padres", None),
+                    "disco_opcional_guias": getattr(g, "disco_opcional_guias", None),
                     "hoteles": hoteles_por_grupo.get(g.id, []),
                     "zacarias_ultimo_dia": getattr(g, "zacarias_ultimo_dia", False),
                     "quinta_comida_acceso": getattr(g, "quinta_comida_acceso", False),
@@ -683,7 +841,9 @@ def calendario(
                             "DISCO":         "pagantes_finales_disco_opcional",
                         }
                         campo_pax = TIPO_A_CAMPO_PAX.get(tipo_asig)
-                        pax_opcional_guardado = getattr(g, campo_pax, None) if campo_pax else None
+                        opc_est, opc_pdr, opc_gui, pax_opcional_guardado, tiene_desglose_opc = _extraer_desglose_opcional(
+                            asignacion, g, tipo_asig, campo_pax
+                        )
 
                         if tipo_asig == "BIENVENIDA":
                             titulo_asig = f"🎉 {titulo_asig}"
@@ -701,7 +861,9 @@ def calendario(
                         if tipo_asig == "ZACARIAS" and getattr(g, 'campamento_acceso', False):
                             titulo_asig += "\n🏕️ Camp."
                         if es_opc:
-                            if pax_opcional_guardado is not None:
+                            if tiene_desglose_opc and tipo_asig == "DISCO":
+                                titulo_asig += f"\nOpcional: {pax_opcional_guardado} ({opc_est}P/{opc_pdr}A/{opc_gui}G)"
+                            elif pax_opcional_guardado is not None:
                                 titulo_asig += f"\nOpcional: {pax_opcional_guardado} PAX"
                             else:
                                 titulo_asig += "\nOpcional vendida"
@@ -714,7 +876,9 @@ def calendario(
                         elif horario_asig:
                             tooltip_asig += f" ({horario_asig})"
                         if es_opc:
-                            if pax_opcional_guardado is not None:
+                            if tiene_desglose_opc and tipo_asig == "DISCO":
+                                tooltip_asig += f" (Opcional: {opc_est} PAX, {opc_pdr} Acomp., {opc_gui} Guías/Staff — Total {pax_opcional_guardado})"
+                            elif pax_opcional_guardado is not None:
                                 tooltip_asig += f" (Opcional: {pax_opcional_guardado} PAX)"
                             else:
                                 tooltip_asig += " (Opcional vendida)"
@@ -739,6 +903,12 @@ def calendario(
                                 "empresa_nombre": e.nombre,
                                 "es_opcional": es_opc,
                                 "pax_opcional": pax_opcional_guardado,
+                                "pax_opcional_estudiantes": opc_est,
+                                "pax_opcional_padres": opc_pdr,
+                                "pax_opcional_guias": opc_gui,
+                                "grupo_estudiantes": g.cantidad_estudiantes or 0,
+                                "grupo_padres": g.cantidad_padres or 0,
+                                "grupo_guias": g.cantidad_guias or 0,
                                 "grupo_pax_total": g.cantidad_pax,
                                 "tooltip": tooltip_asig
                             }
@@ -1277,16 +1447,22 @@ def calendario_portal(codigo_acceso: str, db: Session = Depends(get_db)):
                         bg_color_asig = color_map.get(asignacion.fecha_evento.evento.tipo, "gray")
                         text_color_asig = "black" if bg_color_asig in ["#e0f2fe", "#f59e0b", "#fcd34d"] else "white"
 
-                        pax_asig = getattr(asignacion, "pax_asignados", None)
-                        pax_val = pax_asig if pax_asig is not None else g.cantidad_pax
                         tematica_nombre = asignacion.fecha_evento.tematica.nombre if asignacion.fecha_evento.tematica else ""
                         es_opc = bool(getattr(asignacion, "es_opcional", False))
-                        
+                        tipo_asig_portal = (asignacion.fecha_evento.evento.tipo or "").upper()
+                        opc_est, opc_pdr, opc_gui, opc_total, tiene_desglose_opc = _extraer_desglose_opcional(
+                            asignacion, g, tipo_asig_portal
+                        )
+                        pax_val = opc_total if (es_opc and opc_total is not None) else (
+                            getattr(asignacion, "pax_asignados", None)
+                            if getattr(asignacion, "pax_asignados", None) is not None
+                            else g.cantidad_pax
+                        )
+
                         titulo_asig = f"{asignacion.fecha_evento.evento.nombre} ({pax_val} PAX)"
                         if tematica_nombre:
                             titulo_asig += f"\n{tematica_nombre}"
                         # Agregar horario personalizado de empresa para Zacarías en el portal
-                        tipo_asig_portal = (asignacion.fecha_evento.evento.tipo or "").upper()
                         if tipo_asig_portal == "ZACARIAS":
                             hz_key_portal = (emp.id, asignacion.fecha_evento_id)
                             hz_portal = horarios_zacarias_portal.get(hz_key_portal)
@@ -1295,7 +1471,10 @@ def calendario_portal(codigo_acceso: str, db: Session = Depends(get_db)):
                                 if hz_portal.nota:
                                     titulo_asig += f" ({hz_portal.nota})"
                         if es_opc:
-                            titulo_asig += "\nOpcional vendida"
+                            if tiene_desglose_opc and tipo_asig_portal == "DISCO":
+                                titulo_asig += f"\nOpcional: {opc_est}P/{opc_pdr}A/{opc_gui}G"
+                            else:
+                                titulo_asig += "\nOpcional vendida"
 
                         events.append({
                             "resourceId": g.id, 
@@ -1307,9 +1486,17 @@ def calendario_portal(codigo_acceso: str, db: Session = Depends(get_db)):
                             "textColor": text_color_asig,
                             "extendedProps": {
                                 "tipo": "asignacion",
-                                "tooltip": f"{emp.nombre} - Asignado: {asignacion.fecha_evento.evento.nombre}" + (" (Opcional vendida)" if es_opc else ""),
+                                "tooltip": f"{emp.nombre} - Asignado: {asignacion.fecha_evento.evento.nombre}" + (
+                                    f" (Opcional: {opc_est} PAX, {opc_pdr} Acomp., {opc_gui} Guías/Staff)"
+                                    if (es_opc and tiene_desglose_opc and tipo_asig_portal == "DISCO")
+                                    else (" (Opcional vendida)" if es_opc else "")
+                                ),
                                 "pax": pax_val,
                                 "es_opcional": es_opc,
+                                "pax_opcional": opc_total if es_opc else None,
+                                "pax_opcional_estudiantes": opc_est if es_opc else None,
+                                "pax_opcional_padres": opc_pdr if es_opc else None,
+                                "pax_opcional_guias": opc_gui if es_opc else None,
                                 "nombre_evento": asignacion.fecha_evento.evento.nombre,
                                 "evento_id_num": asignacion.fecha_evento.evento.id,
                                 "evento_tipo": tipo_asig_portal
@@ -1676,36 +1863,23 @@ def asignar_evento(grupo_id: int, body: AsignarEventoBody, db: Session = Depends
         # Superó las incluidas pero estaba dentro del cupo con opcionales -> se marca opcional automáticamente
         es_opc_final = True
 
-    pax_asig_val = None
-    if es_opc_final and body.pax_opcional and body.pax_opcional > 0:
-        pax_asig_val = body.pax_opcional
-        TIPO_A_CAMPO_PAX = {
-            "HIELO":         "pagantes_finales_hielo",
-            "CENA":          "pagantes_finales_cena",
-            "POOL":          "pagantes_finales_pool",
-            "ZACARIAS":      "pagantes_finales_zacarias",
-            "PARQUE":        "pagantes_finales_parque",
-            "CAMPAMENTO":    "pagantes_finales_campamento",
-            "SURF":          "pagantes_finales_surf",
-            "UNIPRAIAS":     "pagantes_finales_unipraias",
-            "BETO":          "pagantes_finales_beto",
-            "BARCO":         "pagantes_finales_barco",
-            "CRISTO":        "pagantes_finales_cristo",
-            "SUNSET":        "pagantes_finales_sunset",
-            "QUINTA_COMIDA": "pagantes_finales_quinta_comida",
-            "MULTIPARQUE":   "pagantes_finales_multiparque",
-            "DISCO":         "pagantes_finales_disco_opcional",
-        }
-        campo_pax = TIPO_A_CAMPO_PAX.get(tipo_nuevo)
-        if campo_pax and hasattr(grupo, campo_pax):
-            setattr(grupo, campo_pax, body.pax_opcional)
-
     # Si pasa validación, crear
     asignacion = models.Asignacion(
         grupo_id=grupo_id,
         fecha_evento_id=nuevo_evento_fecha.id,
-        pax_asignados=pax_asig_val,
         es_opcional=es_opc_final
+    )
+    _aplicar_opcional_asignacion(
+        asig=asignacion,
+        grupo=grupo,
+        tipo_servicio=tipo_nuevo,
+        es_opcional=es_opc_final,
+        pax_opcional=body.pax_opcional,
+        pax_opc_est=body.pax_opcional_estudiantes,
+        pax_opc_pdr=body.pax_opcional_padres,
+        pax_opc_gui=body.pax_opcional_guias,
+        db=db,
+        copiar_de_grupo_si_vacio=True,
     )
 
     db.add(asignacion)
@@ -1869,45 +2043,18 @@ def actualizar_asignacion(asignacion_id: int, body: EditarAsignacionBody, db: Se
             }
         return {"ok": True}
 
-    asig.es_opcional = bool(body.es_opcional)
-
-    if not body.es_opcional:
-        asig.pax_asignados = None
-    elif body.pax_opcional is not None:
-        asig.pax_asignados = body.pax_opcional if body.pax_opcional > 0 else None
-
-    # Si se envía una cantidad de PAX opcional, actualizarla en el grupo
-    # según el tipo de servicio de esta asignación.
-    if body.pax_opcional is not None and asig.grupo and asig.fecha_evento and asig.fecha_evento.evento:
-        tipo = (asig.fecha_evento.evento.tipo or "").upper()
-        grupo = asig.grupo
-
-        # Mapa tipo de evento → campo pagantes_finales del grupo
-        TIPO_A_CAMPO = {
-            "HIELO":       "pagantes_finales_hielo",
-            "CENA":        "pagantes_finales_cena",
-            "POOL":        "pagantes_finales_pool",
-            "ZACARIAS":    "pagantes_finales_zacarias",
-            "PARQUE":      "pagantes_finales_parque",
-            "CAMPAMENTO":  "pagantes_finales_campamento",
-            "SURF":        "pagantes_finales_surf",
-            "UNIPRAIAS":   "pagantes_finales_unipraias",
-            "BETO":        "pagantes_finales_beto",
-            "BARCO":       "pagantes_finales_barco",
-            "CRISTO":      "pagantes_finales_cristo",
-            "SUNSET":      "pagantes_finales_sunset",
-            "QUINTA_COMIDA": "pagantes_finales_quinta_comida",
-            "MULTIPARQUE": "pagantes_finales_multiparque",
-            "DISCO":       "pagantes_finales_disco_opcional",  # disco opcional
-        }
-
-        campo = TIPO_A_CAMPO.get(tipo)
-        if campo and hasattr(grupo, campo):
-            # Si se pone 0 o no es_opcional, limpiar el override
-            if not body.es_opcional or body.pax_opcional == 0:
-                setattr(grupo, campo, None)
-            else:
-                setattr(grupo, campo, body.pax_opcional)
+    _aplicar_opcional_asignacion(
+        asig=asig,
+        grupo=grupo,
+        tipo_servicio=tipo,
+        es_opcional=bool(body.es_opcional),
+        pax_opcional=body.pax_opcional,
+        pax_opc_est=body.pax_opcional_estudiantes,
+        pax_opc_pdr=body.pax_opcional_padres,
+        pax_opc_gui=body.pax_opcional_guias,
+        db=db,
+        copiar_de_grupo_si_vacio=False,
+    )
 
     db.commit()
     db.refresh(asig)
@@ -1916,6 +2063,9 @@ def actualizar_asignacion(asignacion_id: int, body: EditarAsignacionBody, db: Se
         "asignacion_id": asig.id,
         "es_opcional": asig.es_opcional,
         "pax_opcional": asig.pax_asignados,
+        "pax_opcional_estudiantes": asig.estudiantes_asignados,
+        "pax_opcional_padres": asig.padres_asignados,
+        "pax_opcional_guias": asig.guias_asignados,
     }
 
 
@@ -2199,11 +2349,23 @@ def listar_empresas_asignadas(fecha_evento_id: int, db: Session = Depends(get_db
                 "empresa_nombre": emp.nombre,
                 "grupos": []
             }
+        es_opc_asig = bool(getattr(asig, "es_opcional", False))
+        tipo_f = (f.evento.tipo or "").upper() if f.evento else ""
+        if es_opc_asig:
+            o_est, o_pdr, o_gui, o_tot, tiene_d = _extraer_desglose_opcional(asig, g, tipo_f)
+            pax_mostrar = o_tot if o_tot is not None else g.cantidad_pax
+        else:
+            o_est, o_pdr, o_gui, tiene_d = g.cantidad_estudiantes or 0, g.cantidad_padres or 0, g.cantidad_guias or 0, True
+            pax_mostrar = asig.pax_asignados if asig.pax_asignados is not None else g.cantidad_pax
         empresas_map[emp.id]["grupos"].append({
             "grupo_id": g.id,
             "grupo_nombre": g.nombre,
-            "pax": g.cantidad_pax,
-            "es_opcional": bool(getattr(asig, "es_opcional", False)),
+            "pax": pax_mostrar,
+            "estudiantes": o_est,
+            "padres": o_pdr,
+            "guias": o_gui,
+            "tiene_desglose": tiene_d,
+            "es_opcional": es_opc_asig,
         })
 
     return list(empresas_map.values())

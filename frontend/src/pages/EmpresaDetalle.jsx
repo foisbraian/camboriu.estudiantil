@@ -317,6 +317,9 @@ export default function EmpresaDetalle() {
     fecha_salida: "",
     discos_compradas: 0,
     discos_opcionales: 0,
+    disco_opcional_estudiantes: "",
+    disco_opcional_padres: "",
+    disco_opcional_guias: "",
     permite_alcohol: false,
     es_mix_grupo: false,
     parque_acceso: false,
@@ -352,6 +355,9 @@ export default function EmpresaDetalle() {
     fecha_salida: "",
     discos_compradas: 0,
     discos_opcionales: 0,
+    disco_opcional_estudiantes: "",
+    disco_opcional_padres: "",
+    disco_opcional_guias: "",
     permite_alcohol: false,
     es_mix_grupo: false,
     parque_acceso: false,
@@ -421,8 +427,15 @@ export default function EmpresaDetalle() {
       return;
     }
 
+    const parseOptInt = (v) => (v === "" || v === null || v === undefined ? null : parseInt(v, 10));
+    const hasOpc = Number(form.discos_opcionales || 0) > 0;
+    const hasOpcDesglose = hasOpc && (form.disco_opcional_estudiantes !== "" || form.disco_opcional_padres !== "" || form.disco_opcional_guias !== "");
+
     await api.post("/grupos", {
       ...form,
+      disco_opcional_estudiantes: hasOpcDesglose ? (parseOptInt(form.disco_opcional_estudiantes) ?? 0) : null,
+      disco_opcional_padres: hasOpcDesglose ? (parseOptInt(form.disco_opcional_padres) ?? 0) : null,
+      disco_opcional_guias: hasOpcDesglose ? (parseOptInt(form.disco_opcional_guias) ?? 0) : null,
       empresa_id: id,
     });
 
@@ -436,6 +449,9 @@ export default function EmpresaDetalle() {
       fecha_salida: "",
       discos_compradas: 0,
       discos_opcionales: 0,
+      disco_opcional_estudiantes: "",
+      disco_opcional_padres: "",
+      disco_opcional_guias: "",
       permite_alcohol: false,
       es_mix_grupo: false,
       parque_acceso: false,
@@ -473,6 +489,9 @@ export default function EmpresaDetalle() {
       fecha_salida: g.fecha_salida,
       discos_compradas: g.discos_compradas,
       discos_opcionales: g.discos_opcionales || 0,
+      disco_opcional_estudiantes: g.disco_opcional_estudiantes ?? "",
+      disco_opcional_padres: g.disco_opcional_padres ?? "",
+      disco_opcional_guias: g.disco_opcional_guias ?? "",
       permite_alcohol: g.permite_alcohol,
       es_mix_grupo: g.es_mix_grupo || false,
       parque_acceso: g.parque_acceso,
@@ -506,8 +525,14 @@ export default function EmpresaDetalle() {
     }
 
     try {
+      const parseOptInt = (v) => (v === "" || v === null || v === undefined ? null : parseInt(v, 10));
+      const hasOpc = Number(editForm.discos_opcionales || 0) > 0;
+      const hasOpcDesglose = hasOpc && (editForm.disco_opcional_estudiantes !== "" || editForm.disco_opcional_padres !== "" || editForm.disco_opcional_guias !== "");
       await api.put(`/grupos/${editingGroup.id}`, {
         ...editForm,
+        disco_opcional_estudiantes: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_estudiantes) ?? 0) : null,
+        disco_opcional_padres: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_padres) ?? 0) : null,
+        disco_opcional_guias: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_guias) ?? 0) : null,
         empresa_id: id
       });
       alert("Grupo actualizado");
@@ -908,6 +933,48 @@ export default function EmpresaDetalle() {
                 title="Cantidad de noches de disco opcionales que la empresa vendió (precio diferente al incluido)"
               />
             </div>
+            {Number(form.discos_opcionales) > 0 && (
+              <div style={{ marginTop: 8, padding: 8, background: "#fef9c3", borderRadius: 6, border: "1px solid #fde68a" }}>
+                <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "#854d0e", marginBottom: 6 }}>
+                  Desglose disco opcional (para liberación):
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <div>
+                    <label style={{ fontSize: "0.74rem" }}>PAX</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Opc."
+                      style={{ width: 65 }}
+                      value={form.disco_opcional_estudiantes}
+                      onChange={(e) => set("disco_opcional_estudiantes", e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: "0.74rem" }}>Acompañantes</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Opc."
+                      style={{ width: 65 }}
+                      value={form.disco_opcional_padres}
+                      onChange={(e) => set("disco_opcional_padres", e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: "0.74rem" }}>Guías / Staff</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Opc."
+                      style={{ width: 65 }}
+                      value={form.disco_opcional_guias}
+                      onChange={(e) => set("disco_opcional_guias", e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1112,6 +1179,9 @@ export default function EmpresaDetalle() {
             {(g.discos_opcionales > 0) && (
               <span style={{ marginLeft: 8, background: "#fef9c3", color: "#854d0e", padding: "1px 6px", borderRadius: 4, fontSize: "0.75rem", fontWeight: 700 }}>
                 🌟 {g.discos_opcionales} disco(s) opcional(es)
+                {(g.disco_opcional_estudiantes != null || g.disco_opcional_padres != null || g.disco_opcional_guias != null) && (
+                  <> ({g.disco_opcional_estudiantes ?? 0} PAX · {g.disco_opcional_padres ?? 0} Acomp · {g.disco_opcional_guias ?? 0} Guías)</>
+                )}
               </span>
             )}
             {g.quinta_comida_acceso && (
@@ -1170,6 +1240,18 @@ export default function EmpresaDetalle() {
               <div>
                 <label>🌟 Discos opcionales: <input type="number" min="0" title="Discos opcionales vendidas por la empresa" value={editForm.discos_opcionales} onChange={e => setEdit("discos_opcionales", e.target.value)} /></label>
               </div>
+              {Number(editForm.discos_opcionales) > 0 && (
+                <div style={{ padding: 8, background: "#fef9c3", borderRadius: 6, border: "1px solid #fde68a" }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "#854d0e", marginBottom: 4 }}>
+                    Desglose disco opcional (para liberación):
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <label style={{ fontSize: "0.8rem" }}>PAX: <input type="number" min="0" placeholder="Opc." style={{ width: 55 }} value={editForm.disco_opcional_estudiantes} onChange={e => setEdit("disco_opcional_estudiantes", e.target.value)} /></label>
+                    <label style={{ fontSize: "0.8rem" }}>Acompañantes: <input type="number" min="0" placeholder="Opc." style={{ width: 55 }} value={editForm.disco_opcional_padres} onChange={e => setEdit("disco_opcional_padres", e.target.value)} /></label>
+                    <label style={{ fontSize: "0.8rem" }}>Guías/Staff: <input type="number" min="0" placeholder="Opc." style={{ width: 55 }} value={editForm.disco_opcional_guias} onChange={e => setEdit("disco_opcional_guias", e.target.value)} /></label>
+                  </div>
+                </div>
+              )}
 
               <DateRangeField
                 label="Fechas"

@@ -386,6 +386,9 @@ export default function TimelineCalendar({
   const [cantidadAmbulancias, setCantidadAmbulancias] = useState("");
   const [esOpcionalAsignar, setEsOpcionalAsignar] = useState(false);
   const [paxOpcional, setPaxOpcional] = useState(""); // PAX que compraron el servicio opcional
+  const [paxOpcEstudiantes, setPaxOpcEstudiantes] = useState("");
+  const [paxOpcPadres, setPaxOpcPadres] = useState("");
+  const [paxOpcGuias, setPaxOpcGuias] = useState("");
   const [paxGuardadoFeedback, setPaxGuardadoFeedback] = useState(null);
 
   const [editando, setEditando] = useState(null);
@@ -706,6 +709,9 @@ export default function TimelineCalendar({
     setCantidadAmbulancias("");
     setEsOpcionalAsignar(false);
     setPaxOpcional("");
+    setPaxOpcEstudiantes("");
+    setPaxOpcPadres("");
+    setPaxOpcGuias("");
 
     // Para crear global, mostramos TODOS los eventos posibles para elegir
     const res = await api.get("/eventos/");
@@ -751,6 +757,12 @@ export default function TimelineCalendar({
         nombre: props.nombre_evento,
         es_opcional: Boolean(props.es_opcional),
         pax_opcional: props.pax_opcional ?? null,
+        pax_opcional_estudiantes: props.pax_opcional_estudiantes ?? null,
+        pax_opcional_padres: props.pax_opcional_padres ?? null,
+        pax_opcional_guias: props.pax_opcional_guias ?? null,
+        grupo_estudiantes: props.grupo_estudiantes ?? null,
+        grupo_padres: props.grupo_padres ?? null,
+        grupo_guias: props.grupo_guias ?? null,
         grupo_pax_total: props.grupo_pax_total ?? null,
         evento_tipo: props.evento_tipo || "",
         turnos: props.turnos || 1,
@@ -758,6 +770,19 @@ export default function TimelineCalendar({
 
       // Pre-cargar el campo de PAX opcional si ya tenía valor guardado
       setPaxOpcional(props.pax_opcional != null ? String(props.pax_opcional) : "");
+      if (props.pax_opcional_estudiantes != null || props.pax_opcional_padres != null || props.pax_opcional_guias != null) {
+        setPaxOpcEstudiantes(String(props.pax_opcional_estudiantes ?? 0));
+        setPaxOpcPadres(String(props.pax_opcional_padres ?? 0));
+        setPaxOpcGuias(String(props.pax_opcional_guias ?? 0));
+      } else if (props.pax_opcional != null) {
+        setPaxOpcEstudiantes(String(props.pax_opcional));
+        setPaxOpcPadres("0");
+        setPaxOpcGuias("0");
+      } else {
+        setPaxOpcEstudiantes("");
+        setPaxOpcPadres("");
+        setPaxOpcGuias("");
+      }
 
       setEventoSeleccionado("");
       setEventosDisponibles([]);
@@ -825,6 +850,16 @@ export default function TimelineCalendar({
       setEditando(null);
       setEsOpcionalAsignar(false);
       setPaxOpcional("");
+      const gRes = resources.find(r => String(r.id) === String(resourceId))?.extendedProps;
+      if (gRes && (gRes.disco_opcional_estudiantes != null || gRes.disco_opcional_padres != null || gRes.disco_opcional_guias != null)) {
+        setPaxOpcEstudiantes(String(gRes.disco_opcional_estudiantes ?? 0));
+        setPaxOpcPadres(String(gRes.disco_opcional_padres ?? 0));
+        setPaxOpcGuias(String(gRes.disco_opcional_guias ?? 0));
+      } else {
+        setPaxOpcEstudiantes("");
+        setPaxOpcPadres("");
+        setPaxOpcGuias("");
+      }
 
       setModalOpen(true);
       return;
@@ -871,6 +906,19 @@ export default function TimelineCalendar({
     setEmpresaPrivadaId("");
     setEsOpcionalAsignar(false);
     setPaxOpcional("");
+    const gRes = resources.find(r => String(r.id) === String(resourceId))?.extendedProps;
+    if (gRes && (gRes.disco_opcional_estudiantes != null || gRes.disco_opcional_padres != null || gRes.disco_opcional_guias != null)) {
+      setPaxOpcEstudiantes(String(gRes.disco_opcional_estudiantes ?? 0));
+      setPaxOpcPadres(String(gRes.disco_opcional_padres ?? 0));
+      setPaxOpcGuias(String(gRes.disco_opcional_guias ?? 0));
+    } else {
+      setPaxOpcEstudiantes("");
+      setPaxOpcPadres("");
+      setPaxOpcGuias("");
+    }
+    setPaxOpcEstudiantes("");
+    setPaxOpcPadres("");
+    setPaxOpcGuias("");
 
     setModalOpen(true);
   };
@@ -892,13 +940,23 @@ export default function TimelineCalendar({
       if (grupoAsignando && !editando) {
         if (!eventoSeleccionado) return;
         const seleccionadoObj = eventosDisponibles.find(ev => (ev.fecha_evento_id || ev.id) === Number(eventoSeleccionado));
-        const paxOpcNum = (esOpcionalAsignar && paxOpcional !== "") ? parseInt(paxOpcional, 10) : null;
+        const esDiscoAsig = String(seleccionadoObj?.tipo || "").toUpperCase() === "DISCO";
+        const tieneDesglose = esDiscoAsig && esOpcionalAsignar && (paxOpcEstudiantes !== "" || paxOpcPadres !== "" || paxOpcGuias !== "");
+        const estNum = tieneDesglose ? (parseInt(paxOpcEstudiantes || "0", 10) || 0) : null;
+        const pdrNum = tieneDesglose ? (parseInt(paxOpcPadres || "0", 10) || 0) : null;
+        const guiNum = tieneDesglose ? (parseInt(paxOpcGuias || "0", 10) || 0) : null;
+        const paxOpcNum = tieneDesglose
+          ? (estNum + pdrNum + guiNum)
+          : ((esOpcionalAsignar && paxOpcional !== "") ? parseInt(paxOpcional, 10) : null);
         await api.post(`/calendario/grupo/${grupoAsignando}/asignar`, {
           evento_id: seleccionadoObj ? seleccionadoObj.id : Number(eventoSeleccionado),
           fecha: selectedDate,
           fecha_evento_id: seleccionadoObj ? seleccionadoObj.fecha_evento_id : null,
           es_opcional: Boolean(esOpcionalAsignar),
           pax_opcional: paxOpcNum,
+          pax_opcional_estudiantes: estNum,
+          pax_opcional_padres: pdrNum,
+          pax_opcional_guias: guiNum,
           horario: horario ? horario.trim() : null
         });
       }
@@ -1044,6 +1102,9 @@ export default function TimelineCalendar({
     setEmpresaPrivadaId("");
     setEsOpcionalAsignar(false);
     setPaxOpcional("");
+    setPaxOpcEstudiantes("");
+    setPaxOpcPadres("");
+    setPaxOpcGuias("");
     setPaxGuardadoFeedback(null);
     setShow("");
     setAnimador("");
@@ -1592,112 +1653,248 @@ export default function TimelineCalendar({
                   </div>
 
                   {/* Compra opcional */}
-                  <div style={{ padding: "12px 14px", background: "#fef9c3", borderRadius: 10, border: "1px solid #fde68a" }}>
-                    <p style={{ margin: "0 0 8px 0", fontWeight: 700, color: "#92400e", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: 6 }}>
-                      <span>🌟</span> Compra opcional vendida
-                    </p>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.86rem", color: "#78350f" }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(editando.es_opcional)}
-                        onChange={async (e) => {
-                          const newVal = e.target.checked;
-                          try {
-                            captureCurrentScroll(editando?.fecha || selectedDate);
-                            isRestoringScroll.current = true;
-                            const paxVal = paxOpcional !== "" ? parseInt(paxOpcional, 10) : null;
-                            await api.put(`/calendario/asignacion/${editando.id}`, {
-                              es_opcional: newVal,
-                              pax_opcional: newVal ? paxVal : 0,
-                            });
-                            setEditando(prev => ({ ...prev, es_opcional: newVal }));
-                            onRecargar?.();
-                          } catch {
-                            alert("Error al actualizar");
-                          }
-                        }}
-                      />
-                      Opcional vendida (precio diferenciado del paquete)
-                    </label>
+                  {(() => {
+                    const esDiscoEdit = String(editando.evento_tipo || "").toUpperCase() === "DISCO";
+                    const tieneDesgloseEdit = paxOpcEstudiantes !== "" || paxOpcPadres !== "" || paxOpcGuias !== "";
+                    const estEditNum = parseInt(paxOpcEstudiantes || "0", 10) || 0;
+                    const pdrEditNum = parseInt(paxOpcPadres || "0", 10) || 0;
+                    const guiEditNum = parseInt(paxOpcGuias || "0", 10) || 0;
+                    const totalEditCalc = estEditNum + pdrEditNum + guiEditNum;
 
-                    {editando.es_opcional && (
-                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #fcd34d" }}>
-                        <label style={{ display: "block", marginBottom: 6, fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
-                          🎟️ ¿Cuántos PAX compraron este servicio opcional?
-                        </label>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    const buildPayloadOpcional = (esOpcFlag) => {
+                      if (!esOpcFlag) {
+                        return { es_opcional: false, pax_opcional: 0 };
+                      }
+                      if (esDiscoEdit && tieneDesgloseEdit) {
+                        return {
+                          es_opcional: true,
+                          pax_opcional: totalEditCalc,
+                          pax_opcional_estudiantes: estEditNum,
+                          pax_opcional_padres: pdrEditNum,
+                          pax_opcional_guias: guiEditNum,
+                        };
+                      }
+                      const paxVal = paxOpcional !== "" ? parseInt(paxOpcional, 10) : null;
+                      return { es_opcional: true, pax_opcional: paxVal };
+                    };
+
+                    return (
+                      <div style={{ padding: "12px 14px", background: "#fef9c3", borderRadius: 10, border: "1px solid #fde68a" }}>
+                        <p style={{ margin: "0 0 8px 0", fontWeight: 700, color: "#92400e", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: 6 }}>
+                          <span>🌟</span> Compra opcional vendida
+                        </p>
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.86rem", color: "#78350f" }}>
                           <input
-                            type="number"
-                            min="0"
-                            max={editando.grupo_pax_total ?? undefined}
-                            placeholder={`ej: 30${editando.grupo_pax_total ? ` de ${editando.grupo_pax_total}` : ""}`}
-                            value={paxOpcional}
-                            onChange={(e) => setPaxOpcional(e.target.value)}
-                            style={{
-                              width: "120px",
-                              padding: "6px 10px",
-                              borderRadius: 6,
-                              border: "1px solid #fdba74",
-                              fontSize: "0.95rem",
-                              fontWeight: 700,
-                              textAlign: "center",
-                              background: "white",
-                            }}
-                          />
-                          {editando.grupo_pax_total != null && (
-                            <span style={{ fontSize: "0.82rem", color: "#9a3412" }}>
-                              de {editando.grupo_pax_total} PAX
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={async () => {
+                            type="checkbox"
+                            checked={Boolean(editando.es_opcional)}
+                            onChange={async (e) => {
+                              const newVal = e.target.checked;
                               try {
                                 captureCurrentScroll(editando?.fecha || selectedDate);
                                 isRestoringScroll.current = true;
-                                const paxVal = paxOpcional !== "" ? parseInt(paxOpcional, 10) : null;
-                                await api.put(`/calendario/asignacion/${editando.id}`, {
-                                  es_opcional: true,
-                                  pax_opcional: paxVal,
-                                });
-                                setEditando(prev => ({ ...prev, pax_opcional: paxVal }));
+                                await api.put(`/calendario/asignacion/${editando.id}`, buildPayloadOpcional(newVal));
+                                setEditando(prev => ({ ...prev, es_opcional: newVal }));
                                 onRecargar?.();
-                                setPaxGuardadoFeedback(`✅ Guardado (${paxVal ?? "0"} PAX)`);
-                                setTimeout(() => setPaxGuardadoFeedback(null), 3000);
                               } catch {
-                                setPaxGuardadoFeedback("❌ Error al guardar");
-                                setTimeout(() => setPaxGuardadoFeedback(null), 3000);
+                                alert("Error al actualizar");
                               }
                             }}
-                            style={{
-                              padding: "6px 12px",
-                              borderRadius: 6,
-                              border: "none",
-                              background: "#ea580c",
-                              color: "white",
-                              fontWeight: 700,
-                              fontSize: "0.82rem",
-                              cursor: "pointer",
-                            }}
-                          >
-                            💾 Guardar PAX
-                          </button>
-                          {paxGuardadoFeedback && (
-                            <span style={{
-                              fontSize: "0.82rem",
-                              fontWeight: 700,
-                              color: paxGuardadoFeedback.includes("✅") ? "#15803d" : "#ef4444"
-                            }}>
-                              {paxGuardadoFeedback}
-                            </span>
-                          )}
-                        </div>
-                        <p style={{ margin: "6px 0 0", fontSize: "0.76rem", color: "#7c2d12" }}>
-                          Este valor se usará en Finanzas como pagantes finales para este servicio en el grupo.
-                        </p>
+                          />
+                          Opcional vendida (precio diferenciado del paquete)
+                        </label>
+
+                        {editando.es_opcional && (
+                          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #fcd34d" }}>
+                            {esDiscoEdit ? (
+                              <>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 6 }}>
+                                  <label style={{ fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
+                                    🎟️ Composición de la venta opcional (Disco):
+                                  </label>
+                                  {editando.grupo_estudiantes != null && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPaxOpcEstudiantes(String(editando.grupo_estudiantes ?? 0));
+                                        setPaxOpcPadres(String(editando.grupo_padres ?? 0));
+                                        setPaxOpcGuias(String(editando.grupo_guias ?? 0));
+                                      }}
+                                      style={{ padding: "2px 8px", fontSize: "0.72rem", borderRadius: 4, border: "1px solid #fdba74", background: "#fff7ed", color: "#9a3412", cursor: "pointer", fontWeight: 600 }}
+                                    >
+                                      Copiar todo el grupo ({editando.grupo_estudiantes}P / {editando.grupo_padres}A / {editando.grupo_guias}G)
+                                    </button>
+                                  )}
+                                </div>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 8 }}>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>PAX</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcEstudiantes}
+                                      onChange={(e) => setPaxOpcEstudiantes(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>Acompañantes</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcPadres}
+                                      onChange={(e) => setPaxOpcPadres(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>Guías / Staff</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcGuias}
+                                      onChange={(e) => setPaxOpcGuias(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                  <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#9a3412" }}>
+                                    Total opcional: {totalEditCalc} PAX
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        captureCurrentScroll(editando?.fecha || selectedDate);
+                                        isRestoringScroll.current = true;
+                                        await api.put(`/calendario/asignacion/${editando.id}`, buildPayloadOpcional(true));
+                                        setEditando(prev => ({
+                                          ...prev,
+                                          pax_opcional: totalEditCalc,
+                                          pax_opcional_estudiantes: estEditNum,
+                                          pax_opcional_padres: pdrEditNum,
+                                          pax_opcional_guias: guiEditNum,
+                                        }));
+                                        onRecargar?.();
+                                        setPaxGuardadoFeedback(`✅ Guardado (${estEditNum} PAX · ${pdrEditNum} Acomp. · ${guiEditNum} Guías)`);
+                                        setTimeout(() => setPaxGuardadoFeedback(null), 3000);
+                                      } catch {
+                                        setPaxGuardadoFeedback("❌ Error al guardar");
+                                        setTimeout(() => setPaxGuardadoFeedback(null), 3000);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: "6px 12px",
+                                      borderRadius: 6,
+                                      border: "none",
+                                      background: "#ea580c",
+                                      color: "white",
+                                      fontWeight: 700,
+                                      fontSize: "0.82rem",
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    💾 Guardar Desglose
+                                  </button>
+                                  {paxGuardadoFeedback && (
+                                    <span style={{
+                                      fontSize: "0.82rem",
+                                      fontWeight: 700,
+                                      color: paxGuardadoFeedback.includes("✅") ? "#15803d" : "#ef4444"
+                                    }}>
+                                      {paxGuardadoFeedback}
+                                    </span>
+                                  )}
+                                </div>
+                                <p style={{ margin: "6px 0 0", fontSize: "0.76rem", color: "#7c2d12" }}>
+                                  Este desglose se usa para los vouchers y para calcular automáticamente los liberados en Finanzas.
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <label style={{ display: "block", marginBottom: 6, fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
+                                  🎟️ ¿Cuántos PAX compraron este servicio opcional?
+                                </label>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={editando.grupo_pax_total ?? undefined}
+                                    placeholder={`ej: 30${editando.grupo_pax_total ? ` de ${editando.grupo_pax_total}` : ""}`}
+                                    value={paxOpcional}
+                                    onChange={(e) => setPaxOpcional(e.target.value)}
+                                    style={{
+                                      width: "120px",
+                                      padding: "6px 10px",
+                                      borderRadius: 6,
+                                      border: "1px solid #fdba74",
+                                      fontSize: "0.95rem",
+                                      fontWeight: 700,
+                                      textAlign: "center",
+                                      background: "white",
+                                    }}
+                                  />
+                                  {editando.grupo_pax_total != null && (
+                                    <span style={{ fontSize: "0.82rem", color: "#9a3412" }}>
+                                      de {editando.grupo_pax_total} PAX
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        captureCurrentScroll(editando?.fecha || selectedDate);
+                                        isRestoringScroll.current = true;
+                                        const paxVal = paxOpcional !== "" ? parseInt(paxOpcional, 10) : null;
+                                        await api.put(`/calendario/asignacion/${editando.id}`, {
+                                          es_opcional: true,
+                                          pax_opcional: paxVal,
+                                        });
+                                        setEditando(prev => ({ ...prev, pax_opcional: paxVal }));
+                                        onRecargar?.();
+                                        setPaxGuardadoFeedback(`✅ Guardado (${paxVal ?? "0"} PAX)`);
+                                        setTimeout(() => setPaxGuardadoFeedback(null), 3000);
+                                      } catch {
+                                        setPaxGuardadoFeedback("❌ Error al guardar");
+                                        setTimeout(() => setPaxGuardadoFeedback(null), 3000);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: "6px 12px",
+                                      borderRadius: 6,
+                                      border: "none",
+                                      background: "#ea580c",
+                                      color: "white",
+                                      fontWeight: 700,
+                                      fontSize: "0.82rem",
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    💾 Guardar PAX
+                                  </button>
+                                  {paxGuardadoFeedback && (
+                                    <span style={{
+                                      fontSize: "0.82rem",
+                                      fontWeight: 700,
+                                      color: paxGuardadoFeedback.includes("✅") ? "#15803d" : "#ef4444"
+                                    }}>
+                                      {paxGuardadoFeedback}
+                                    </span>
+                                  )}
+                                </div>
+                                <p style={{ margin: "6px 0 0", fontSize: "0.76rem", color: "#7c2d12" }}>
+                                  Este valor se usará en Finanzas como pagantes finales para este servicio en el grupo.
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                   <p style={{ fontSize: "0.82rem", color: "#64748b", margin: "12px 0 0" }}>
                     💡 Para eliminar esta asignación, usá el botón rojo <strong>Eliminar</strong> del pie.
                   </p>
@@ -2070,35 +2267,105 @@ export default function TimelineCalendar({
                         <small style={{ display: "block", marginTop: 4, color: "#a16207", fontSize: "0.78rem" }}>
                           Permite asignar cualquier servicio vendido extra (Bar de Hielo, Zacarías, Pool, etc.). Emitirá el voucher por la cantidad exacta vendida y se sumará a finanzas.
                         </small>
-                        {esOpcionalAsignar && (
-                          <div style={{ marginTop: 10, padding: "8px 10px", background: "#fff7ed", borderRadius: 6, border: "1px solid #fed7aa" }}>
-                            <label style={{ display: "block", marginBottom: 4, fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
-                              🎟️ ¿Cuántos PAX compraron este opcional?
-                            </label>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <input
-                                type="number"
-                                min="1"
-                                placeholder="ej: 30"
-                                value={paxOpcional}
-                                onChange={(e) => setPaxOpcional(e.target.value)}
-                                style={{
-                                  width: "120px",
-                                  padding: "6px 8px",
-                                  borderRadius: 5,
-                                  border: "1px solid #fdba74",
-                                  fontSize: "0.95rem",
-                                  fontWeight: 700,
-                                  textAlign: "center",
-                                  background: "white",
-                                }}
-                              />
-                              <span style={{ fontSize: "0.8rem", color: "#9a3412" }}>
-                                PAX (voucher por esta cantidad)
-                              </span>
+                        {esOpcionalAsignar && (() => {
+                          const selEvObj = eventosDisponibles.find(ev => (ev.fecha_evento_id || ev.id) === Number(eventoSeleccionado));
+                          const esDiscoAsig = String(selEvObj?.tipo || "").toUpperCase() === "DISCO";
+                          const gRes = resources.find(r => String(r.id) === String(grupoAsignando))?.extendedProps;
+                          const totalAsigCalc = (parseInt(paxOpcEstudiantes || "0", 10) || 0) + (parseInt(paxOpcPadres || "0", 10) || 0) + (parseInt(paxOpcGuias || "0", 10) || 0);
+
+                          if (esDiscoAsig) {
+                            return (
+                              <div style={{ marginTop: 10, padding: "10px", background: "#fff7ed", borderRadius: 6, border: "1px solid #fed7aa" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 6 }}>
+                                  <label style={{ fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
+                                    🎟️ Composición de la venta opcional (Disco):
+                                  </label>
+                                  {gRes && gRes.estudiantes != null && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPaxOpcEstudiantes(String(gRes.estudiantes ?? 0));
+                                        setPaxOpcPadres(String(gRes.padres ?? 0));
+                                        setPaxOpcGuias(String(gRes.guias ?? 0));
+                                      }}
+                                      style={{ padding: "2px 8px", fontSize: "0.72rem", borderRadius: 4, border: "1px solid #fdba74", background: "white", color: "#9a3412", cursor: "pointer", fontWeight: 600 }}
+                                    >
+                                      Copiar grupo ({gRes.estudiantes}P / {gRes.padres}A / {gRes.guias}G)
+                                    </button>
+                                  )}
+                                </div>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>PAX</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcEstudiantes}
+                                      onChange={(e) => setPaxOpcEstudiantes(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 5, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>Acompañantes</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcPadres}
+                                      onChange={(e) => setPaxOpcPadres(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 5, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#7c2d12", marginBottom: 2 }}>Guías / Staff</label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      placeholder="0"
+                                      value={paxOpcGuias}
+                                      onChange={(e) => setPaxOpcGuias(e.target.value)}
+                                      style={{ width: "100%", padding: "6px 8px", borderRadius: 5, border: "1px solid #fdba74", fontSize: "0.95rem", fontWeight: 700, textAlign: "center", background: "white", boxSizing: "border-box" }}
+                                    />
+                                  </div>
+                                </div>
+                                <div style={{ marginTop: 6, fontSize: "0.78rem", color: "#9a3412", fontWeight: 700 }}>
+                                  Total: {totalAsigCalc} PAX (se aplica liberación según convenio)
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div style={{ marginTop: 10, padding: "8px 10px", background: "#fff7ed", borderRadius: 6, border: "1px solid #fed7aa" }}>
+                              <label style={{ display: "block", marginBottom: 4, fontWeight: 700, fontSize: "0.82rem", color: "#7c2d12" }}>
+                                🎟️ ¿Cuántos PAX compraron este opcional?
+                              </label>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  placeholder="ej: 30"
+                                  value={paxOpcional}
+                                  onChange={(e) => setPaxOpcional(e.target.value)}
+                                  style={{
+                                    width: "120px",
+                                    padding: "6px 8px",
+                                    borderRadius: 5,
+                                    border: "1px solid #fdba74",
+                                    fontSize: "0.95rem",
+                                    fontWeight: 700,
+                                    textAlign: "center",
+                                    background: "white",
+                                  }}
+                                />
+                                <span style={{ fontSize: "0.8rem", color: "#9a3412" }}>
+                                  PAX (voucher por esta cantidad)
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
@@ -2165,7 +2432,7 @@ export default function TimelineCalendar({
                                 }}>
                                   <span>{g.grupo_nombre}</span>
                                   <span style={{ fontWeight: 700, color: g.es_opcional ? "#a16207" : "#2563eb", fontSize: "0.76rem" }}>
-                                    ({g.pax} PAX)
+                                    ({g.es_opcional && g.tiene_desglose ? `${g.pax} PAX · ${g.estudiantes}P/${g.padres}A/${g.guias}G` : `${g.pax} PAX`})
                                   </span>
                                   {g.es_opcional && (
                                     <span title="Opcional vendida" style={{ fontSize: "0.68rem", background: "#fde68a", color: "#78350f", borderRadius: 3, padding: "0 4px", fontWeight: 700 }}>

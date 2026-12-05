@@ -1046,6 +1046,12 @@ export default function FinanzasDetalle() {
                                                 })()} x
                                                 <b style={{ color: "#2563eb", marginLeft: 4 }}>{s.pax} Pagantes</b>
                                                 <span style={{ fontSize: "0.75rem", marginLeft: 4 }}>/ Total: {s.pax_original}</span>
+                                                {s.servicio_key === "disco_opcional" && (
+                                                    <span style={{ fontSize: "0.73rem", color: "#92400e", background: "#fef9c3", padding: "1px 6px", borderRadius: 4, marginLeft: 6, fontWeight: 600 }}>
+                                                        {s.estudiantes} PAX · {s.padres} Acomp. · {s.guias} Guías/Staff
+                                                        {s.liberados > 0 ? ` · ${s.liberados} liberado(s)` : ""}
+                                                    </span>
+                                                )}
 
                                                 {s.servicio_key && (
                                                     <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

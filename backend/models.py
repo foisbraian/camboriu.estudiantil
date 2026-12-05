@@ -116,6 +116,9 @@ class Grupo(Base):
     pagantes_finales_campamento_p = Column(Integer, nullable=True) # alias/extra if needed but we use pagantes_finales_campamento
     pagantes_finales_zacarias_p = Column(Integer, nullable=True)
     pagantes_finales_disco_opcional = Column(Integer, nullable=True)
+    disco_opcional_estudiantes = Column(Integer, nullable=True)
+    disco_opcional_padres = Column(Integer, nullable=True)
+    disco_opcional_guias = Column(Integer, nullable=True)
 
     empresa = relationship("Empresa", back_populates="grupos")
     asignaciones = relationship("Asignacion", back_populates="grupo")
@@ -206,6 +209,9 @@ class Asignacion(Base):
     grupo_id = Column(Integer, ForeignKey("grupos.id", ondelete="CASCADE"))
     fecha_evento_id = Column(Integer, ForeignKey("fechas_evento.id", ondelete="CASCADE"))
     pax_asignados = Column(Integer, nullable=True)
+    estudiantes_asignados = Column(Integer, nullable=True)
+    padres_asignados = Column(Integer, nullable=True)
+    guias_asignados = Column(Integer, nullable=True)
     es_opcional = Column(Boolean, default=False)
 
     grupo = relationship("Grupo", back_populates="asignaciones")

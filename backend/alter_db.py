@@ -67,6 +67,12 @@ def upgrade_db():
         "ALTER TABLE vouchers ADD COLUMN empresa_id INTEGER",
         "ALTER TABLE vouchers ADD COLUMN fecha_evento_id INTEGER",
         "ALTER TABLE vouchers ADD COLUMN parent_voucher_id INTEGER",
+        "ALTER TABLE grupos ADD COLUMN disco_opcional_estudiantes INTEGER",
+        "ALTER TABLE grupos ADD COLUMN disco_opcional_padres INTEGER",
+        "ALTER TABLE grupos ADD COLUMN disco_opcional_guias INTEGER",
+        "ALTER TABLE asignaciones ADD COLUMN estudiantes_asignados INTEGER",
+        "ALTER TABLE asignaciones ADD COLUMN padres_asignados INTEGER",
+        "ALTER TABLE asignaciones ADD COLUMN guias_asignados INTEGER",
     ]
     for sql in migraciones:
         try:

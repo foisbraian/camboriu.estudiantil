@@ -82,6 +82,9 @@ class GrupoCreate(BaseModel):
     pagantes_finales_quinta_comida: int | None = None
     pagantes_finales_multiparque: int | None = None
     pagantes_finales_disco_opcional: int | None = None
+    disco_opcional_estudiantes: int | None = None
+    disco_opcional_padres: int | None = None
+    disco_opcional_guias: int | None = None
 
     @model_validator(mode="after")
     def fecha_salida_posterior(self):

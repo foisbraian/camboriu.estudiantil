@@ -55,6 +55,11 @@ export default function MobileDayView({
   const [horarioAsignar, setHorarioAsignar] = useState("");
   const [esOpcionalAsignar, setEsOpcionalAsignar] = useState(false);
   const [paxOpcionalAsignar, setPaxOpcionalAsignar] = useState("");
+  const [paxOpcEstudiantes, setPaxOpcEstudiantes] = useState("");
+  const [paxOpcPadres, setPaxOpcPadres] = useState("");
+  const [paxOpcGuias, setPaxOpcGuias] = useState("");
+  const [editandoAsignacionId, setEditandoAsignacionId] = useState(null);
+  const [editandoEventoIdNum, setEditandoEventoIdNum] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
   // Formulario Crear / Editar Servicio del día
@@ -221,6 +226,13 @@ export default function MobileDayView({
           horario: props.horario,
           esOpcional: props.es_opcional,
           paxOpcional: props.pax_opcional,
+          paxOpcionalEstudiantes: props.pax_opcional_estudiantes,
+          paxOpcionalPadres: props.pax_opcional_padres,
+          paxOpcionalGuias: props.pax_opcional_guias,
+          eventoTipo: props.evento_tipo,
+          grupoEstudiantes: props.grupo_estudiantes,
+          grupoPadres: props.grupo_padres,
+          grupoGuias: props.grupo_guias,
         };
       })
       .filter((entry) => {
@@ -356,6 +368,11 @@ export default function MobileDayView({
     setHorarioAsignar(primerServicio?.horario || "");
     setEsOpcionalAsignar(false);
     setPaxOpcionalAsignar("");
+    setPaxOpcEstudiantes("");
+    setPaxOpcPadres("");
+    setPaxOpcGuias("");
+    setEditandoAsignacionId(null);
+    setEditandoEventoIdNum(null);
     setModalAsignarOpen(true);
   };
 
@@ -370,6 +387,11 @@ export default function MobileDayView({
     setHorarioAsignar(primerServicio?.horario || "");
     setEsOpcionalAsignar(false);
     setPaxOpcionalAsignar("");
+    setPaxOpcEstudiantes("");
+    setPaxOpcPadres("");
+    setPaxOpcGuias("");
+    setEditandoAsignacionId(null);
+    setEditandoEventoIdNum(null);
     setModalAsignarOpen(true);
   };
 
@@ -383,6 +405,21 @@ export default function MobileDayView({
     setHorarioAsignar(entry.horario || "");
     setEsOpcionalAsignar(Boolean(entry.esOpcional));
     setPaxOpcionalAsignar(entry.paxOpcional != null ? String(entry.paxOpcional) : "");
+    if (entry.paxOpcionalEstudiantes != null || entry.paxOpcionalPadres != null || entry.paxOpcionalGuias != null) {
+      setPaxOpcEstudiantes(String(entry.paxOpcionalEstudiantes ?? 0));
+      setPaxOpcPadres(String(entry.paxOpcionalPadres ?? 0));
+      setPaxOpcGuias(String(entry.paxOpcionalGuias ?? 0));
+    } else if (entry.paxOpcional != null) {
+      setPaxOpcEstudiantes(String(entry.paxOpcional));
+      setPaxOpcPadres("0");
+      setPaxOpcGuias("0");
+    } else {
+      setPaxOpcEstudiantes("");
+      setPaxOpcPadres("");
+      setPaxOpcGuias("");
+    }
+    setEditandoAsignacionId(entry.asignacionId || null);
+    setEditandoEventoIdNum(entry.eventoIdNum || null);
     setModalAsignarOpen(true);
   };
 
@@ -427,28 +464,56 @@ export default function MobileDayView({
 
     const finalEventoId = evGlobal?.eventoId || evBase?.id || Number(servicioSeleccionado);
     const finalFechaEventoId = evGlobal?.fechaEventoId || null;
+    const tipoSel = String(evGlobal?.tipo || evBase?.tipo || "").toUpperCase();
+    const esDiscoSel = tipoSel === "DISCO";
 
-    const paxOpcNum = esOpcionalAsignar && paxOpcionalAsignar !== "" ? parseInt(paxOpcionalAsignar, 10) : null;
+    const tieneDesglose = esDiscoSel && esOpcionalAsignar && (paxOpcEstudiantes !== "" || paxOpcPadres !== "" || paxOpcGuias !== "");
+    const estNum = tieneDesglose ? (parseInt(paxOpcEstudiantes || "0", 10) || 0) : null;
+    const pdrNum = tieneDesglose ? (parseInt(paxOpcPadres || "0", 10) || 0) : null;
+    const guiNum = tieneDesglose ? (parseInt(paxOpcGuias || "0", 10) || 0) : null;
+    const paxOpcNum = tieneDesglose
+      ? (estNum + pdrNum + guiNum)
+      : (esOpcionalAsignar && paxOpcionalAsignar !== "" ? parseInt(paxOpcionalAsignar, 10) : null);
 
     setGuardando(true);
     let exitos = 0;
     const errores = [];
 
-    for (const g of gruposDestino) {
+    if (editandoAsignacionId && gruposDestino.length === 1 && Number(finalEventoId) === Number(editandoEventoIdNum)) {
       try {
-        await api.post(`/calendario/grupo/${g.grupoId}/asignar`, {
-          evento_id: finalEventoId,
-          fecha: currentISO,
-          fecha_evento_id: finalFechaEventoId,
+        await api.put(`/calendario/asignacion/${editandoAsignacionId}`, {
           es_opcional: Boolean(esOpcionalAsignar),
-          pax_opcional: paxOpcNum,
-          horario: horarioAsignar ? horarioAsignar.trim() : null,
+          pax_opcional: esOpcionalAsignar ? paxOpcNum : 0,
+          pax_opcional_estudiantes: esOpcionalAsignar ? estNum : null,
+          pax_opcional_padres: esOpcionalAsignar ? pdrNum : null,
+          pax_opcional_guias: esOpcionalAsignar ? guiNum : null,
         });
-        exitos += 1;
+        exitos = 1;
       } catch (err) {
         const detail = err.response?.data?.detail;
-        const msg = typeof detail === "string" ? detail : (err.message || "Error al asignar");
-        errores.push(`${g.grupoNombre || g.grupoId}: ${msg}`);
+        const msg = typeof detail === "string" ? detail : (err.message || "Error al actualizar");
+        errores.push(msg);
+      }
+    } else {
+      for (const g of gruposDestino) {
+        try {
+          await api.post(`/calendario/grupo/${g.grupoId}/asignar`, {
+            evento_id: finalEventoId,
+            fecha: currentISO,
+            fecha_evento_id: finalFechaEventoId,
+            es_opcional: Boolean(esOpcionalAsignar),
+            pax_opcional: paxOpcNum,
+            pax_opcional_estudiantes: estNum,
+            pax_opcional_padres: pdrNum,
+            pax_opcional_guias: guiNum,
+            horario: horarioAsignar ? horarioAsignar.trim() : null,
+          });
+          exitos += 1;
+        } catch (err) {
+          const detail = err.response?.data?.detail;
+          const msg = typeof detail === "string" ? detail : (err.message || "Error al asignar");
+          errores.push(`${g.grupoNombre || g.grupoId}: ${msg}`);
+        }
       }
     }
 
@@ -858,7 +923,9 @@ export default function MobileDayView({
                                 padding: "2px 6px",
                                 borderRadius: 4,
                               }}>
-                                🌟 Opcional {entry.paxOpcional ? `(${entry.paxOpcional}p)` : ""}
+                                🌟 Opcional {entry.paxOpcionalEstudiantes != null
+                                  ? `(${entry.paxOpcionalEstudiantes}P/${entry.paxOpcionalPadres ?? 0}A/${entry.paxOpcionalGuias ?? 0}G)`
+                                  : (entry.paxOpcional ? `(${entry.paxOpcional}p)` : "")}
                               </span>
                             )}
                           </div>
@@ -1061,21 +1128,76 @@ export default function MobileDayView({
                   Genera el voucher con el conteo de PAX indicado y se reflejará en finanzas.
                 </small>
 
-                {esOpcionalAsignar && (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "#7c2d12" }}>
-                      🎟️ ¿Cuántos PAX compraron este opcional?
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      placeholder="ej: 40"
-                      value={paxOpcionalAsignar}
-                      onChange={(e) => setPaxOpcionalAsignar(e.target.value)}
-                      style={{ ...inputStyle, marginTop: 4, width: "120px" }}
-                    />
-                  </div>
-                )}
+                {esOpcionalAsignar && (() => {
+                  const evG = globalEvents.find(
+                    (g) => String(g.fechaEventoId) === String(servicioSeleccionado) || String(g.eventoId) === String(servicioSeleccionado)
+                  );
+                  const evB = eventosBase.find((e) => String(e.id) === String(servicioSeleccionado));
+                  const tipoSel = String(evG?.tipo || evB?.tipo || "").toUpperCase();
+                  if (tipoSel === "DISCO") {
+                    const totMob = (parseInt(paxOpcEstudiantes || "0", 10) || 0) + (parseInt(paxOpcPadres || "0", 10) || 0) + (parseInt(paxOpcGuias || "0", 10) || 0);
+                    return (
+                      <div style={{ marginTop: 8 }}>
+                        <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "#7c2d12", display: "block", marginBottom: 6 }}>
+                          🎟️ Composición venta opcional (Disco):
+                        </label>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                          <div>
+                            <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7c2d12" }}>PAX</label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="0"
+                              value={paxOpcEstudiantes}
+                              onChange={(e) => setPaxOpcEstudiantes(e.target.value)}
+                              style={{ ...inputStyle, marginTop: 2, textAlign: "center" }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7c2d12" }}>Acompañantes</label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="0"
+                              value={paxOpcPadres}
+                              onChange={(e) => setPaxOpcPadres(e.target.value)}
+                              style={{ ...inputStyle, marginTop: 2, textAlign: "center" }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#7c2d12" }}>Guías / Staff</label>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="0"
+                              value={paxOpcGuias}
+                              onChange={(e) => setPaxOpcGuias(e.target.value)}
+                              style={{ ...inputStyle, marginTop: 2, textAlign: "center" }}
+                            />
+                          </div>
+                        </div>
+                        <small style={{ display: "block", marginTop: 4, color: "#9a3412", fontWeight: 700 }}>
+                          Total: {totMob} PAX (con liberación según convenio)
+                        </small>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div style={{ marginTop: 8 }}>
+                      <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "#7c2d12" }}>
+                        🎟️ ¿Cuántos PAX compraron este opcional?
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="ej: 40"
+                        value={paxOpcionalAsignar}
+                        onChange={(e) => setPaxOpcionalAsignar(e.target.value)}
+                        style={{ ...inputStyle, marginTop: 4, width: "120px" }}
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 

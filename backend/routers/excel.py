@@ -62,6 +62,8 @@ def exportar_excel(background_tasks: BackgroundTasks, db: Session = Depends(get_
         if tipo in asignaciones_por_tipo and a.grupo_id:
             asignaciones_por_tipo[tipo].add(a.grupo_id)
 
+    from routers.vouchers import obtener_desglose_asignacion
+
     for a in asignaciones_sorted:
         grupo = a.grupo
         fecha_evento = a.fecha_evento
@@ -84,20 +86,22 @@ def exportar_excel(background_tasks: BackgroundTasks, db: Session = Depends(get_
         
         # Temática (solo para discos)
         tematica = fecha_evento.tematica.nombre if fecha_evento.tematica else ""
-        
+        est_a, pdr_a, gui_a = obtener_desglose_asignacion(a)
+        es_opc_a = bool(getattr(a, "es_opcional", False))
+
         ws.append([
             fecha_evento.fecha,
-            evento.nombre,
+            f"{evento.nombre} (OPCIONAL)" if es_opc_a else evento.nombre,
             evento.complejo or "",
             tematica,
             grupo.empresa.nombre,
             grupo.nombre,
             grupo.fecha_entrada,
             grupo.fecha_salida,
-            grupo.cantidad_estudiantes,
-            grupo.cantidad_padres,
-            grupo.cantidad_guias,
-            grupo.cantidad_pax,
+            est_a,
+            pdr_a,
+            gui_a,
+            est_a + pdr_a + gui_a,
             "SI" if grupo.permite_alcohol else "NO",
             con_comida
         ])
@@ -116,7 +120,10 @@ def exportar_excel(background_tasks: BackgroundTasks, db: Session = Depends(get_
         if f.evento.tipo != "DISCO":
             continue
 
-        total = sum(a.grupo.cantidad_pax for a in f.asignaciones if a.grupo)
+        total = sum(
+            (a.pax_asignados if getattr(a, "pax_asignados", None) is not None else a.grupo.cantidad_pax)
+            for a in f.asignaciones if a.grupo
+        )
         tematica = f.tematica.nombre if f.tematica else ""
 
         ws2.append([
