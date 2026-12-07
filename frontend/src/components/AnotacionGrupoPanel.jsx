@@ -257,6 +257,8 @@ export default function AnotacionGrupoPanel({
     try {
       const payload = {
         ...comidaForm,
+        ubicacion: (comidaForm.ubicacion || "").trim() || null,
+        maps_url: (comidaForm.maps_url || "").trim() || null,
         cant_pax: comidaForm.cant_pax !== "" && comidaForm.cant_pax !== null ? Number(comidaForm.cant_pax) : null,
         precio_unitario: comidaForm.precio_unitario !== "" && comidaForm.precio_unitario !== null
           ? (parseFloat(String(comidaForm.precio_unitario).replace(",", ".")) || null)
@@ -277,6 +279,8 @@ export default function AnotacionGrupoPanel({
     try {
       const payload = {
         ...comidaForm,
+        ubicacion: (comidaForm.ubicacion || "").trim() || null,
+        maps_url: (comidaForm.maps_url || "").trim() || null,
         cant_pax: comidaForm.cant_pax !== "" && comidaForm.cant_pax !== null ? Number(comidaForm.cant_pax) : null,
         precio_unitario: comidaForm.precio_unitario !== "" && comidaForm.precio_unitario !== null
           ? (parseFloat(String(comidaForm.precio_unitario).replace(",", ".")) || null)
@@ -306,6 +310,8 @@ export default function AnotacionGrupoPanel({
       fecha: c.fecha || "",
       tipo_comida: c.tipo_comida || "",
       lugar: c.lugar || "",
+      ubicacion: c.ubicacion || "",
+      maps_url: c.maps_url || "",
       cant_pax: c.cant_pax ?? "",
       precio_unitario: c.precio_unitario ?? "",
       hora: c.hora || "",
@@ -644,6 +650,11 @@ export default function AnotacionGrupoPanel({
                               {c.lugar && `🍽️ ${c.lugar}`}
                               {c.cant_pax && ` · ${c.cant_pax} pax`}
                             </div>
+                            {c.ubicacion && (
+                              <div style={{ color: "#64748b", fontSize: "0.78rem", marginTop: 2 }}>
+                                📍 {c.ubicacion}
+                              </div>
+                            )}
                             {c.precio_unitario ? (
                               <div style={{ color: "#16a34a", fontWeight: 700, fontSize: "0.78rem", marginTop: 2 }}>
                                 Precio personalizado: ${c.precio_unitario} / pax {c.cant_pax ? `(Subtotal: $${(Number(c.cant_pax) * Number(c.precio_unitario)).toFixed(2)})` : ""}
@@ -894,6 +905,18 @@ function ComidaForm({ form, onChange, onSave, onCancel }) {
             style={inputStyle} placeholder="Precio global si vacío" />
         </label>
       </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+        <label style={labelStyle}>
+          Dirección / Ubicación (opcional)
+          <input type="text" value={form.ubicacion || ""} onChange={e => set("ubicacion", e.target.value)}
+            style={inputStyle} placeholder="Ej: Av. Atlântica 1234" />
+        </label>
+        <label style={labelStyle}>
+          Link Google Maps (opcional)
+          <input type="text" value={form.maps_url || ""} onChange={e => set("maps_url", e.target.value)}
+            style={inputStyle} placeholder="https://maps.app.goo.gl/..." />
+        </label>
+      </div>
       <label style={labelStyle}>
         Notas
         <input type="text" value={form.notas} onChange={e => set("notas", e.target.value)}
@@ -912,7 +935,7 @@ function emptyHotelForm(fIn = "", fOut = "", defaultPax = "") {
   return { hotel_nombre: "", cant_pax: defaultPax, fecha_ingreso: fIn, fecha_salida: fOut, notas: "" };
 }
 function emptyComidaForm() {
-  return { fecha: "", tipo_comida: "", lugar: "", cant_pax: "", precio_unitario: "", hora: "", notas: "" };
+  return { fecha: "", tipo_comida: "", lugar: "", ubicacion: "", maps_url: "", cant_pax: "", precio_unitario: "", hora: "", notas: "" };
 }
 
 // ─── Estilos compartidos ────────────────────────────────────────────────────

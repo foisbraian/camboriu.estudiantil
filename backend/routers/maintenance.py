@@ -374,6 +374,26 @@ MIGRATIONS = [
         "sqlite": "ALTER TABLE asignaciones ADD COLUMN guias_asignados INTEGER",
         "postgres": "ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS guias_asignados INTEGER",
     },
+    {
+        "name": "eventos.ubicacion",
+        "sqlite": "ALTER TABLE eventos ADD COLUMN ubicacion VARCHAR",
+        "postgres": "ALTER TABLE eventos ADD COLUMN IF NOT EXISTS ubicacion VARCHAR",
+    },
+    {
+        "name": "eventos.maps_url",
+        "sqlite": "ALTER TABLE eventos ADD COLUMN maps_url VARCHAR",
+        "postgres": "ALTER TABLE eventos ADD COLUMN IF NOT EXISTS maps_url VARCHAR",
+    },
+    {
+        "name": "comidas_grupo.ubicacion",
+        "sqlite": "ALTER TABLE comidas_grupo ADD COLUMN ubicacion VARCHAR",
+        "postgres": "ALTER TABLE comidas_grupo ADD COLUMN IF NOT EXISTS ubicacion VARCHAR",
+    },
+    {
+        "name": "comidas_grupo.maps_url",
+        "sqlite": "ALTER TABLE comidas_grupo ADD COLUMN maps_url VARCHAR",
+        "postgres": "ALTER TABLE comidas_grupo ADD COLUMN IF NOT EXISTS maps_url VARCHAR",
+    },
 ]
 
 

@@ -15,12 +15,24 @@ def listar_eventos(db: Session = Depends(get_db)):
     return db.query(models.Evento).all()
 
 
+def _clean_opt(val: str | None) -> str | None:
+    if val is None:
+        return None
+    cleaned = val.strip()
+    return cleaned or None
+
+
 # =====================================
 # CREAR EVENTO BASE
 # =====================================
 @router.post("/")
 def crear_evento(data: schemas.EventoCreate, db: Session = Depends(get_db)):
-    e = models.Evento(**data.dict())
+    payload = data.dict()
+    payload["nombre"] = (payload.get("nombre") or "").strip()
+    payload["complejo"] = _clean_opt(payload.get("complejo"))
+    payload["ubicacion"] = _clean_opt(payload.get("ubicacion"))
+    payload["maps_url"] = _clean_opt(payload.get("maps_url"))
+    e = models.Evento(**payload)
     db.add(e)
     db.commit()
     db.refresh(e)
@@ -128,7 +140,9 @@ def editar_evento(evento_id: int, data: schemas.EventoUpdate, db: Session = Depe
         e.nombre = nombre_limpio
 
     e.capacidad_maxima = data.capacidad_maxima
-    e.complejo = data.complejo
+    e.complejo = _clean_opt(data.complejo)
+    e.ubicacion = _clean_opt(data.ubicacion)
+    e.maps_url = _clean_opt(data.maps_url)
     db.commit()
     db.refresh(e)
     return e

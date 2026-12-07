@@ -136,7 +136,9 @@ class Evento(Base):
 
     nombre = Column(String)  # Eclipse / Parque Norte / Pool Sunset
     tipo = Column(String)    # DISCO | PARQUE | POOL
-    complejo = Column(String, nullable=True)  # Solo discos (ej: Greenvalley)
+    complejo = Column(String, nullable=True)  # Complejo / Lugar (ej: Greenvalley)
+    ubicacion = Column(String, nullable=True)  # Dirección o referencia del lugar
+    maps_url = Column(String, nullable=True)   # Link opcional de Google Maps
 
     capacidad_maxima = Column(Integer)
 
@@ -561,6 +563,8 @@ class ComidaGrupo(Base):
     fecha = Column(Date, nullable=False)
     tipo_comida = Column(String, nullable=False)    # "almuerzo" | "cena" | "desayuno"
     lugar = Column(String, nullable=False)          # texto libre: nombre del restaurant/lugar
+    ubicacion = Column(String, nullable=True)       # dirección o referencia del restaurante
+    maps_url = Column(String, nullable=True)        # link opcional de Google Maps
     cant_pax = Column(Integer, nullable=True)        # cantidad de pagantes específicos para esta comida
     precio_unitario = Column(Float, nullable=True)  # precio opcional por pagante (si null, toma precio de finanzas)
     token = Column(String, unique=True, index=True, nullable=True) # token único para voucher / QR

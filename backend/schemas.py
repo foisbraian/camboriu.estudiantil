@@ -126,11 +126,15 @@ class EventoCreate(BaseModel):
     tipo: str
     capacidad_maxima: int
     complejo: Union[str, None] = None
+    ubicacion: Union[str, None] = None
+    maps_url: Union[str, None] = None
 
 class EventoUpdate(BaseModel):
     nombre: Union[str, None] = None
     capacidad_maxima: int
     complejo: Union[str, None] = None
+    ubicacion: Union[str, None] = None
+    maps_url: Union[str, None] = None
 
 
 # ⭐ FIX 422 DEFINITIVO
@@ -464,6 +468,8 @@ class ComidaGrupoCreate(BaseModel):
     fecha: date
     tipo_comida: str  # almuerzo | cena | desayuno
     lugar: str | None = None
+    ubicacion: str | None = None
+    maps_url: str | None = None
     cant_pax: int | None = None
     precio_unitario: float | None = None
     hora: str | None = None

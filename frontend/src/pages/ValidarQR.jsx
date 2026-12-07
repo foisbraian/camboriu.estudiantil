@@ -328,6 +328,7 @@ export default function ValidarQR() {
                                             />
                                         )}
                                         {resultado.complejo && <DetailRow label="Lugar" value={resultado.complejo} />}
+                                        {resultado.ubicacion && <DetailRow label="Ubicación" value={resultado.ubicacion} />}
                                         {resultado.comida && <DetailRow label="Acceso" value={resultado.comida} />}
                                         {resultado.descripcion && (
                                             <DetailRow label="Descripción" value={resultado.descripcion} />

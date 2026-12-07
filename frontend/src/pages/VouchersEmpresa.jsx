@@ -37,6 +37,31 @@ function formatFecha(isoDate) {
   });
 }
 
+function getLocationInfo({ complejo, ubicacion, mapsUrl, fallbackLugar }) {
+  const isUrl = (val) => /^https?:\/\//i.test(String(val || "").trim());
+  const compClean = (complejo || "").trim();
+  const ubicClean = (ubicacion || "").trim();
+  const mapsClean = (mapsUrl || "").trim();
+  const lugarClean = (fallbackLugar || "").trim();
+
+  const ubicText = ubicClean && !isUrl(ubicClean) ? ubicClean : "";
+  const displayText = [compClean, ubicText].filter(Boolean).join(" · ");
+
+  let mapsHref = null;
+  if (mapsClean && isUrl(mapsClean)) {
+    mapsHref = mapsClean;
+  } else if (ubicClean && isUrl(ubicClean)) {
+    mapsHref = ubicClean;
+  } else {
+    const query = [compClean || lugarClean, ubicText].filter(Boolean).join(", ");
+    if (query) {
+      mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    }
+  }
+
+  return { compClean, ubicText, displayText, mapsHref };
+}
+
 function Tag({ children, color }) {
   return (
     <span style={{
@@ -94,6 +119,11 @@ function QRModal({ voucher, onClose }) {
   const paxCount = voucher.estudiantes ?? voucher.pax ?? 0;
   const padresCount = voucher.padres ?? 0;
   const staffCount = voucher.staff ?? 0;
+  const loc = getLocationInfo({
+    complejo: voucher.complejo,
+    ubicacion: voucher.ubicacion,
+    mapsUrl: voucher.maps_url,
+  });
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -209,10 +239,39 @@ function QRModal({ voucher, onClose }) {
           {voucher.tipo === "DISCO" && (
             <InfoPill label="Alcohol" value={voucher.es_mix_evento ? "Mix (pulsera)" : (voucher.con_alcohol ? "Con alcohol" : "Sin alcohol")} />
           )}
+          {loc.compClean && <InfoPill label="Complejo / Lugar" value={loc.compClean} fullWidth={!loc.ubicText} />}
+          {loc.ubicText && <InfoPill label="Ubicación" value={`📍 ${loc.ubicText}`} fullWidth />}
           {voucher.descripcion && (
             <InfoPill label="Descripción" value={voucher.descripcion} fullWidth />
           )}
         </div>
+
+        {loc.mapsHref && (
+          <a
+            href={loc.mapsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              width: "100%",
+              boxSizing: "border-box",
+              padding: "10px 14px",
+              borderRadius: 12,
+              background: "rgba(56,189,248,0.14)",
+              border: "1px solid rgba(56,189,248,0.38)",
+              color: "#7dd3fc",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              textDecoration: "none",
+            }}
+          >
+            <span>📍</span>
+            <span>Abrir ubicación en Google Maps ↗</span>
+          </a>
+        )}
 
         {Array.isArray(voucher.grupos_detalle) && voucher.grupos_detalle.length > 1 && (
           <div style={{
@@ -272,6 +331,10 @@ function QRModal({ voucher, onClose }) {
 function ComidaCard({ comida, onClick }) {
   const meta = getComidaMeta(comida.tipo_comida);
   const usado = comida.usado;
+  const loc = getLocationInfo({
+    ubicacion: comida.ubicacion,
+    mapsUrl: comida.maps_url,
+  });
   return (
     <button onClick={onClick} style={{
       width: "100%",
@@ -307,6 +370,11 @@ function ComidaCard({ comida, onClick }) {
         <div style={{ color: "#64748b", fontSize: "0.82rem", marginBottom: 4 }}>
           {formatFecha(comida.fecha)}{comida.hora ? ` · ${comida.hora}` : ""}
         </div>
+        {loc.ubicText && (
+          <div style={{ color: "#94a3b8", fontSize: "0.78rem", marginBottom: 5 }}>
+            📍 {loc.ubicText}
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Tag color={meta.color}>{comida.empresa ? `${comida.empresa} · ${comida.grupo}` : comida.grupo}</Tag>
           {comida.cant_pax && <Tag color="#94a3b8">{comida.cant_pax} PAX</Tag>}
@@ -335,6 +403,11 @@ function ComidaCard({ comida, onClick }) {
 function ComidaModal({ comida, onClose }) {
   const meta = getComidaMeta(comida.tipo_comida);
   const voucherUrl = BASE_URL + "/vouchers/comida/" + comida.comida_id;
+  const loc = getLocationInfo({
+    ubicacion: comida.ubicacion,
+    mapsUrl: comida.maps_url,
+    fallbackLugar: comida.lugar,
+  });
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -407,7 +480,35 @@ function ComidaModal({ comida, onClose }) {
           <InfoPill label="Grupo" value={comida.grupo || "—"} />
           {comida.cant_pax && <InfoPill label="PAX" value={`${comida.cant_pax} personas`} />}
           {comida.lugar && <InfoPill label="Restaurante" value={comida.lugar} />}
+          {loc.ubicText && <InfoPill label="Ubicación" value={`📍 ${loc.ubicText}`} fullWidth />}
         </div>
+
+        {loc.mapsHref && (
+          <a
+            href={loc.mapsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              width: "100%",
+              boxSizing: "border-box",
+              padding: "10px 14px",
+              borderRadius: 12,
+              background: "rgba(56,189,248,0.14)",
+              border: "1px solid rgba(56,189,248,0.38)",
+              color: "#7dd3fc",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              textDecoration: "none",
+            }}
+          >
+            <span>📍</span>
+            <span>Abrir ubicación en Google Maps ↗</span>
+          </a>
+        )}
 
         {!comida.usado && (
           <div style={{
@@ -436,6 +537,11 @@ function ComidaModal({ comida, onClose }) {
 function VoucherCard({ voucher, onClick }) {
   const meta = getMeta(voucher.tipo);
   const usado = voucher.usado;
+  const loc = getLocationInfo({
+    complejo: voucher.complejo,
+    ubicacion: voucher.ubicacion,
+    mapsUrl: voucher.maps_url,
+  });
 
   return (
     <button onClick={onClick} style={{
@@ -480,6 +586,11 @@ function VoucherCard({ voucher, onClick }) {
         <div style={{ color: "#64748b", fontSize: "0.82rem", marginBottom: 4, textTransform: "capitalize" }}>
           {formatFecha(voucher.fecha)}{voucher.horario ? ` · ${voucher.horario}` : ""}
         </div>
+        {loc.displayText && (
+          <div style={{ color: "#94a3b8", fontSize: "0.78rem", marginBottom: 5 }}>
+            📍 {loc.displayText}
+          </div>
+        )}
         {voucher.tematica_descripcion && (
           <div style={{
             color: "#94a3b8", fontSize: "0.76rem", marginBottom: 6,

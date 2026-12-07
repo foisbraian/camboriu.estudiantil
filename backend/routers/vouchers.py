@@ -311,6 +311,8 @@ def construir_resumen_asignaciones(
         else None
     )
     complejo_val = getattr(evento, "complejo", None)
+    ubicacion_val = getattr(evento, "ubicacion", None)
+    maps_url_val = getattr(evento, "maps_url", None)
 
     if tematica_nombre and tematica_desc:
         descripcion = f"{tematica_nombre} ({tematica_desc})"
@@ -333,6 +335,8 @@ def construir_resumen_asignaciones(
         "tematica": tematica_nombre,
         "tematica_descripcion": tematica_desc,
         "complejo": complejo_val,
+        "ubicacion": ubicacion_val,
+        "maps_url": maps_url_val,
         "es_opcional": all_opcional,
         "descripcion": descripcion,
     }
@@ -483,6 +487,8 @@ def _construir_vouchers_empresa_lista(
                     "tematica_descripcion": resumen["tematica_descripcion"],
                     "horario": resumen["horario"],
                     "complejo": resumen["complejo"],
+                    "ubicacion": resumen["ubicacion"],
+                    "maps_url": resumen["maps_url"],
                     "con_alcohol": fecha_evento.con_alcohol,
                     "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
                     "empresa": emp.nombre,
@@ -516,6 +522,8 @@ def _construir_vouchers_empresa_lista(
                         "tematica_descripcion": resumen["tematica_descripcion"],
                         "horario": resumen["horario"],
                         "complejo": resumen["complejo"],
+                        "ubicacion": resumen["ubicacion"],
+                        "maps_url": resumen["maps_url"],
                         "con_alcohol": fecha_evento.con_alcohol,
                         "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
                         "empresa": emp.nombre,
@@ -558,6 +566,8 @@ def _construir_vouchers_empresa_lista(
                         "tematica_descripcion": resumen["tematica_descripcion"],
                         "horario": resumen["horario"],
                         "complejo": resumen["complejo"],
+                        "ubicacion": resumen["ubicacion"],
+                        "maps_url": resumen["maps_url"],
                         "con_alcohol": fecha_evento.con_alcohol,
                         "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
                         "empresa": emp.nombre,
@@ -590,6 +600,8 @@ def _construir_vouchers_empresa_lista(
                             "tematica_descripcion": resumen["tematica_descripcion"],
                             "horario": resumen["horario"],
                             "complejo": resumen["complejo"],
+                            "ubicacion": resumen["ubicacion"],
+                            "maps_url": resumen["maps_url"],
                             "con_alcohol": fecha_evento.con_alcohol,
                             "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),
                             "empresa": emp.nombre,
@@ -715,6 +727,8 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
                     "fecha_uso": comida.fecha_uso if comida.usado else None,
                     "tipo_comida": comida.tipo_comida,
                     "lugar": comida.lugar,
+                    "ubicacion": getattr(comida, "ubicacion", None),
+                    "maps_url": getattr(comida, "maps_url", None),
                     "fecha": str(comida.fecha) if comida.fecha else None,
                     "hora": comida.hora,
                     "cant_pax": comida.cant_pax,
@@ -755,6 +769,19 @@ def imprimibles_por_empresa(empresa_id: int, db: Session = Depends(get_db)):
     return items
 
 
+def _format_ubicacion_png(complejo: Optional[str], ubicacion: Optional[str]) -> Optional[str]:
+    comp = (complejo or "").strip()
+    ubic = (ubicacion or "").strip()
+    is_url = ubic.lower().startswith(("http://", "https://"))
+    if comp and ubic and not is_url:
+        return f"{comp} — {ubic}"
+    if comp:
+        return comp
+    if ubic and not is_url:
+        return ubic
+    return None
+
+
 def _render_voucher_png(
     token: str,
     empresa_nombre: str,
@@ -769,6 +796,9 @@ def _render_voucher_png(
     es_opcional: bool = False,
     descripcion: Optional[str] = None,
     horario: Optional[str] = None,
+    complejo: Optional[str] = None,
+    ubicacion: Optional[str] = None,
+    maps_url: Optional[str] = None,
 ) -> bytes:
     qr = qrcode.QRCode(version=1, box_size=6, border=2)
     qr.add_data(token)
@@ -802,14 +832,24 @@ def _render_voucher_png(
         servicio_desc += f" ({horario})"
     servicio_lines = textwrap.wrap(servicio_desc, width=44) or ["—"]
 
+    ubicacion_texto = _format_ubicacion_png(complejo, ubicacion)
+    ubicacion_lines = textwrap.wrap(ubicacion_texto, width=52) if ubicacion_texto else []
+
     # Calcular altura dinámica para que nada se superponga
     y = 26 + 44 + 14  # encabezado + linea
-    y += 18 + len(grupo_lines) * 24 + 12  # empresa/grupo
-    y += 18 + len(servicio_lines) * 24 + 12  # servicio
+    if es_padre:
+        y = 104
+    else:
+        y = 84
+    y += 20  # empresa
+    y += 18 + len(grupo_lines) * 24 + 8  # grupo
+    y += 18 + len(servicio_lines) * 24 + 8  # servicio
+    if ubicacion_lines:
+        y += 18 + len(ubicacion_lines) * 20 + 8  # ubicacion
     if desc_lines:
-        y += 18 + len(desc_lines) * 20 + 12  # descripcion
-    y += 18 + 24 + 12  # fecha
-    y += 18 + 28 + 24  # pax/padres/staff
+        y += 18 + len(desc_lines) * 20 + 8  # descripcion
+    y += 18 + 30  # fecha
+    y += 18 + 28 + 20  # pax/padres/staff + margen inferior
 
     width = 800
     height = max(320, y)
@@ -849,6 +889,14 @@ def _render_voucher_png(
         draw.text((40, cur_y), line, fill=color_text, font=font_sub)
         cur_y += 24
     cur_y += 8
+
+    if ubicacion_lines:
+        draw.text((40, cur_y), "LUGAR / UBICACIÓN:", fill=color_label, font=font_label)
+        cur_y += 18
+        for line in ubicacion_lines:
+            draw.text((40, cur_y), line, fill=color_text, font=font_small)
+            cur_y += 20
+        cur_y += 8
 
     if desc_lines:
         draw.text((40, cur_y), "DESCRIPCIÓN:", fill=color_label, font=font_label)
@@ -920,6 +968,9 @@ def generate_voucher(asignacion_id: int, db: Session = Depends(get_db)):
         es_opcional=resumen["es_opcional"],
         descripcion=resumen["descripcion"],
         horario=resumen["horario"],
+        complejo=resumen["complejo"],
+        ubicacion=resumen["ubicacion"],
+        maps_url=resumen["maps_url"],
     )
     return Response(content=png_bytes, media_type="image/png")
 
@@ -989,6 +1040,9 @@ def generate_voucher_by_token(token: str, db: Session = Depends(get_db)):
             es_opcional=resumen["es_opcional"],
             descripcion=resumen["descripcion"],
             horario=resumen["horario"],
+            complejo=resumen["complejo"],
+            ubicacion=resumen["ubicacion"],
+            maps_url=resumen["maps_url"],
         )
         return Response(content=png_bytes, media_type="image/png")
 
@@ -1035,8 +1089,14 @@ def generate_voucher_comida(comida_id: int, db: Session = Depends(get_db)):
     qr.make(fit=True)
     qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
-    # DISEÑAR VOUCHER (800x340) — estilo consistente con el existente
-    width, height = 800, 340
+    # DISEÑAR VOUCHER — estilo consistente con el existente y altura dinámica
+    ubicacion_raw = (getattr(comida, "ubicacion", None) or "").strip()
+    ubicacion_is_url = ubicacion_raw.lower().startswith(("http://", "https://"))
+    ubicacion_lines = textwrap.wrap(ubicacion_raw, width=48) if (ubicacion_raw and not ubicacion_is_url) else []
+
+    width = 800
+    extra_h = (20 + len(ubicacion_lines) * 20 + 6) if ubicacion_lines else 0
+    height = max(340, 320 + extra_h)
     color_bg = (255, 255, 255)
     color_accent = (30, 58, 95)   # #1e3a5f (azul marino del sistema)
     color_green = (22, 163, 74)   # verde para almuerzo
@@ -1077,10 +1137,11 @@ def generate_voucher_comida(comida_id: int, db: Session = Depends(get_db)):
             return ImageFont.load_default()
         font_main = load_font(34)
         font_sub  = load_font(20)
+        font_small = load_font(15)
         font_label = load_font(15)
         font_tipo  = load_font(26)
     except:
-        font_main = font_sub = font_label = font_tipo = ImageFont.load_default()
+        font_main = font_sub = font_small = font_label = font_tipo = ImageFont.load_default()
 
     # Encabezado
     draw.text((40, 22), "CAMBORIÚ ESTUDIANTIL", fill=color_accent, font=font_main)
@@ -1101,17 +1162,27 @@ def generate_voucher_comida(comida_id: int, db: Session = Depends(get_db)):
     draw.text((40, 162), "RESTAURANTE:", fill=color_label, font=font_label)
     draw.text((40, 180), lugar_txt, fill=color_tipo, font=font_sub)
 
+    cur_y = 215
+    if ubicacion_lines:
+        draw.text((40, cur_y), "UBICACIÓN:", fill=color_label, font=font_label)
+        cur_y += 18
+        for line in ubicacion_lines:
+            draw.text((40, cur_y), line, fill=color_text, font=font_small)
+            cur_y += 20
+        cur_y += 6
+
     # Fecha y hora
     fecha_txt = comida.fecha or "—"
     hora_txt  = comida.hora or ""
     fecha_hora = f"{fecha_txt}  {hora_txt}".strip()
-    draw.text((40, 215), "FECHA / HORA:", fill=color_label, font=font_label)
-    draw.text((40, 233), fecha_hora, fill=color_text, font=font_sub)
+    draw.text((40, cur_y), "FECHA / HORA:", fill=color_label, font=font_label)
+    draw.text((40, cur_y + 18), fecha_hora, fill=color_text, font=font_sub)
+    cur_y += 53
 
     # PAX
     pax_txt = f"{comida.cant_pax} PAX" if comida.cant_pax else "—"
-    draw.text((40, 268), "PAGANTES:", fill=color_label, font=font_label)
-    draw.text((40, 286), pax_txt, fill=color_text, font=font_sub)
+    draw.text((40, cur_y), "PAGANTES:", fill=color_label, font=font_label)
+    draw.text((40, cur_y + 18), pax_txt, fill=color_text, font=font_sub)
 
     # Token ID (esquina superior derecha)
     token_short = (comida.token or "")[:8].upper()
@@ -1120,7 +1191,8 @@ def generate_voucher_comida(comida_id: int, db: Session = Depends(get_db)):
     # Pegar QR
     qr_side = 220
     qr_img = qr_img.resize((qr_side, qr_side))
-    img.paste(qr_img, (540, 60))
+    qr_y = max(44, (height - qr_side) // 2)
+    img.paste(qr_img, (540, qr_y))
 
     # Borde exterior
     draw.rectangle([0, 0, width - 1, height - 1], outline=(51, 65, 85), width=2)
@@ -1173,6 +1245,8 @@ def validate_voucher_comida(token_data: dict, db: Session = Depends(get_db)):
             "fecha": comida.fecha,
             "hora": comida.hora,
             "lugar": comida.lugar,
+            "ubicacion": getattr(comida, "ubicacion", None),
+            "maps_url": getattr(comida, "maps_url", None),
             "cant_pax": comida.cant_pax,
             "empresa": empresa.nombre if empresa else None,
             "grupo": grupo.nombre if grupo else None,
@@ -1275,6 +1349,8 @@ def _build_validate_response(
             "tematica_descripcion": resumen["tematica_descripcion"],
             "horario": resumen["horario"],
             "complejo": resumen["complejo"],
+            "ubicacion": resumen["ubicacion"],
+            "maps_url": resumen["maps_url"],
             "comida": resumen["comida"],
             "con_alcohol": fecha_evento.con_alcohol,
             "es_mix_evento": bool(getattr(fecha_evento, "es_mix_evento", False)),

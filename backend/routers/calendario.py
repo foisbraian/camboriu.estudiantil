@@ -552,6 +552,8 @@ def calendario(
             tooltip_global += f"\n⏰ Horario: {horario_val}"
         if getattr(f.evento, "complejo", None):
             tooltip_global += f"\n📍 Lugar/Complejo: {f.evento.complejo}"
+        if getattr(f.evento, "ubicacion", None):
+            tooltip_global += f"\n🗺️ Ubicación: {f.evento.ubicacion}"
         tooltip_global += f"\n👥 Ocupación: {ocupacion} PAX"
         if capacidad:
             tooltip_global += f" / {capacidad}"
