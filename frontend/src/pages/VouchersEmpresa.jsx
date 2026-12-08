@@ -784,6 +784,7 @@ export default function VouchersEmpresa() {
 
   const vouchers = data?.vouchers || [];
   const comidas = data?.comidas || [];
+  const archivadosHistorial = data?.archivados_historial || 0;
   const disponibles = vouchers.filter((v) => !v.usado);
   const usados = vouchers.filter((v) => v.usado);
   const comidasDisponibles = comidas.filter((c) => !c.usado);
@@ -875,12 +876,41 @@ export default function VouchersEmpresa() {
         {vouchers.length === 0 && comidas.length === 0 ? (
           <div style={{ textAlign: "center", padding: "60px 20px", color: "#475569" }}>
             <div style={{ fontSize: "3rem", marginBottom: 16 }}>&#127915;</div>
-            <p style={{ fontSize: "1rem", fontWeight: 600, color: "#64748b" }}>
-              No ten&#233;s vouchers disponibles a&#250;n.
-            </p>
-            <p style={{ fontSize: "0.85rem", marginTop: 8 }}>
-              Contact&#225; a tu coordinador para m&#225;s informaci&#243;n.
-            </p>
+            {archivadosHistorial > 0 ? (
+              <>
+                <p style={{ fontSize: "1rem", fontWeight: 600, color: "#94a3b8" }}>
+                  No hay vouchers activos o recientes para mostrar.
+                </p>
+                <p style={{ fontSize: "0.85rem", marginTop: 8, color: "#64748b", lineHeight: 1.5 }}>
+                  Ten&#233;s {archivadosHistorial} voucher{archivadosHistorial !== 1 ? "s" : ""} utilizado{archivadosHistorial !== 1 ? "s" : ""} de fechas anteriores (m&#225;s de 2 d&#237;as) guardado{archivadosHistorial !== 1 ? "s" : ""} en el historial.
+                </p>
+                <Link
+                  to={`/control-consumos/${codigo}`}
+                  style={{
+                    display: "inline-block",
+                    marginTop: 14,
+                    background: "#38bdf8",
+                    color: "#0f172a",
+                    fontWeight: 700,
+                    fontSize: "0.82rem",
+                    padding: "8px 18px",
+                    borderRadius: 999,
+                    textDecoration: "none",
+                  }}
+                >
+                  Ver Historial / Acta Formal
+                </Link>
+              </>
+            ) : (
+              <>
+                <p style={{ fontSize: "1rem", fontWeight: 600, color: "#64748b" }}>
+                  No ten&#233;s vouchers disponibles a&#250;n.
+                </p>
+                <p style={{ fontSize: "0.85rem", marginTop: 8 }}>
+                  Contact&#225; a tu coordinador para m&#225;s informaci&#243;n.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <>
@@ -962,6 +992,36 @@ export default function VouchersEmpresa() {
                   </section>
                 )}
               </>
+            )}
+            {archivadosHistorial > 0 && (
+              <div style={{
+                marginTop: 22,
+                padding: "12px 16px",
+                borderRadius: 14,
+                background: "rgba(15,23,42,0.55)",
+                border: "1px solid rgba(148,163,184,0.14)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}>
+                <div style={{ fontSize: "0.78rem", color: "#94a3b8", lineHeight: 1.4 }}>
+                  📁 {archivadosHistorial} voucher{archivadosHistorial !== 1 ? "s" : ""} utilizado{archivadosHistorial !== 1 ? "s" : ""} de hace m&#225;s de 2 d&#237;as guardado{archivadosHistorial !== 1 ? "s" : ""} en el historial.
+                </div>
+                <Link
+                  to={`/control-consumos/${codigo}`}
+                  style={{
+                    color: "#38bdf8",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Ver historial ›
+                </Link>
+              </div>
             )}
           </>
         )}

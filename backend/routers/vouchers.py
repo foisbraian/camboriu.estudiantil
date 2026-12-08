@@ -392,6 +392,34 @@ def get_or_create_single_voucher(asignacion_id: int, db: Session) -> models.Vouc
     return voucher
 
 
+def _pasaron_dos_dias(
+    fecha_val,
+    fecha_uso_val: Optional[str] = None,
+    hoy: Optional[date] = None,
+) -> bool:
+    """Retorna True si ya pasaron al menos 2 días desde la fecha de la actividad."""
+    ref_hoy = hoy or datetime.now(BALNEARIO_TZ).date()
+    fecha_obj: Optional[date] = None
+    if isinstance(fecha_val, datetime):
+        fecha_obj = fecha_val.date()
+    elif isinstance(fecha_val, date):
+        fecha_obj = fecha_val
+    elif isinstance(fecha_val, str) and fecha_val.strip():
+        try:
+            fecha_obj = date.fromisoformat(fecha_val.strip()[:10])
+        except ValueError:
+            fecha_obj = None
+
+    if fecha_obj is None and fecha_uso_val:
+        parsed = parse_fecha_uso(fecha_uso_val)
+        if parsed:
+            fecha_obj = parsed.date()
+
+    if fecha_obj is None:
+        return False
+    return (ref_hoy - fecha_obj).days >= 2
+
+
 def _construir_vouchers_empresa_lista(
     emp: models.Empresa,
     grupos_a_procesar: list[models.Grupo],
@@ -407,7 +435,7 @@ def _construir_vouchers_empresa_lista(
     except Exception:
         habilitados = {}
 
-    ayer = datetime.now(BALNEARIO_TZ).date() - timedelta(days=1)
+    hoy_tz = datetime.now(BALNEARIO_TZ).date()
 
     # Agrupar asignaciones habilitadas por fecha_evento_id
     por_fecha_evento: dict[int, list[models.Asignacion]] = defaultdict(list)
@@ -419,7 +447,7 @@ def _construir_vouchers_empresa_lista(
                 continue
             if not habilitados.get(asig.id, False):
                 continue
-            if not incluir_expirados and asig.fecha_evento.fecha and asig.fecha_evento.fecha < ayer:
+            if not incluir_expirados and _pasaron_dos_dias(asig.fecha_evento.fecha, hoy=hoy_tz):
                 continue
             total_habilitadas_por_fe[asig.fecha_evento_id] += 1
 
@@ -436,7 +464,7 @@ def _construir_vouchers_empresa_lista(
             if servicios_permitidos is not None and (evento.tipo or "").upper() not in servicios_permitidos:
                 continue
             fecha = fecha_evento.fecha
-            if not incluir_expirados and fecha and fecha < ayer:
+            if not incluir_expirados and _pasaron_dos_dias(fecha, hoy=hoy_tz):
                 continue
             por_fecha_evento[fecha_evento.id].append(asig)
 
@@ -688,6 +716,40 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
     resultado.sort(key=lambda x: x["fecha"])
 
     # ── Almuerzos / Cenas (comidas en restaurante) ──────────────────────────
+    hoy_tz = datetime.now(BALNEARIO_TZ).date()
+    cutoff_2d = hoy_tz - timedelta(days=2)
+
+    archivados_keys = set()
+    grupo_ids_visibles = [
+        g.id
+        for emp in empresas
+        for g in (
+            [gr for gr in emp.grupos if gr.id in grupos_permitidos_ids]
+            if grupos_permitidos_ids
+            else emp.grupos
+        )
+    ]
+    if grupo_ids_visibles:
+        rows_archivados = (
+            db.query(
+                models.Voucher.id,
+                models.Voucher.parent_voucher_id,
+                models.Evento.tipo,
+            )
+            .join(models.Asignacion, models.Voucher.asignacion_id == models.Asignacion.id)
+            .join(models.FechaEvento, models.Asignacion.fecha_evento_id == models.FechaEvento.id)
+            .join(models.Evento, models.FechaEvento.evento_id == models.Evento.id)
+            .filter(models.Asignacion.grupo_id.in_(grupo_ids_visibles))
+            .filter(models.Voucher.usado == True)
+            .filter(models.FechaEvento.fecha <= cutoff_2d)
+            .all()
+        )
+        for v_id, parent_vid, ev_tipo in rows_archivados:
+            if servicios_permitidos is not None and (ev_tipo or "").upper() not in servicios_permitidos:
+                continue
+            archivados_keys.add(f"parent-{parent_vid}" if parent_vid else f"single-{v_id}")
+
+    archivados_comidas = 0
     comidas_resultado = []
     for emp in empresas:
         grupos_a_procesar = emp.grupos
@@ -701,6 +763,11 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
             if not anotacion:
                 continue
             for comida in anotacion.comidas:
+                # Sacar del visual las comidas ya marcadas cuya fecha pasó hace >= 2 días
+                if comida.usado and _pasaron_dos_dias(comida.fecha, comida.fecha_uso, hoy=hoy_tz):
+                    archivados_comidas += 1
+                    continue
+
                 # Asegurar token y voucher
                 if not comida.token:
                     import secrets as _sec
@@ -747,6 +814,7 @@ def vouchers_por_empresa(codigo_acceso: str, db: Session = Depends(get_db)):
         "nombre_link": link_personalizado.nombre if link_personalizado else None,
         "vouchers": resultado,
         "comidas": comidas_resultado,
+        "archivados_historial": len(archivados_keys) + archivados_comidas,
     }
 
 
