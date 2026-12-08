@@ -18,7 +18,10 @@ export default function AdminCardapio() {
   const [tokenInput, setTokenInput] = useState("");
   const [tokenOk, setTokenOk] = useState(!!getAdminToken());
   const [saving, setSaving] = useState({});
+  const [savedId, setSavedId] = useState(null);
   const [editValues, setEditValues] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState({ seccion: "", nombre: "", descripcion: "", precio: "", orden: 0 });
   const [seedStatus, setSeedStatus] = useState("");
   const [newItem, setNewItem] = useState({ seccion: "", nombre: "", descripcion: "", precio: "", orden: 0 });
   const [adding, setAdding] = useState(false);
@@ -45,20 +48,80 @@ export default function AdminCardapio() {
     setTokenOk(true);
   }
 
-  async function handleSave(itemId) {
-    setSaving((p) => ({ ...p, [itemId]: true }));
-    const payload = { precio: parseFloat(editValues[itemId]) };
-    const r = await fetch(`${API}/cardapio/${itemId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "x-admin-token": adminToken },
-      body: JSON.stringify(payload),
+  function startEdit(item) {
+    setEditingId(item.id);
+    setEditDraft({
+      seccion: item.seccion,
+      nombre: item.nombre,
+      descripcion: item.descripcion || "",
+      precio: String(editValues[item.id] ?? item.precio),
+      orden: item.orden ?? 0,
     });
-    if (r.ok) {
-      fetchItems();
-    } else {
-      alert("Error al guardar. ¿Token correcto?");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+  }
+
+  function markSaved(itemId) {
+    setSavedId(itemId);
+    setTimeout(() => {
+      setSavedId((prev) => (prev === itemId ? null : prev));
+    }, 2000);
+  }
+
+  async function savePayload(itemId, payload) {
+    setSaving((p) => ({ ...p, [itemId]: true }));
+    try {
+      const r = await fetch(`${API}/cardapio/${itemId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-admin-token": adminToken },
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        if (editingId === itemId) setEditingId(null);
+        markSaved(itemId);
+        fetchItems();
+      } else {
+        const err = await r.json().catch(() => null);
+        alert(err?.detail || "Error al guardar. ¿Token correcto?");
+      }
+    } finally {
+      setSaving((p) => ({ ...p, [itemId]: false }));
     }
-    setSaving((p) => ({ ...p, [itemId]: false }));
+  }
+
+  async function handleSave(itemId) {
+    const parsed = parseFloat(editValues[itemId]);
+    if (Number.isNaN(parsed) || parsed < 0) {
+      alert("Ingresa un precio válido");
+      return;
+    }
+    await savePayload(itemId, { precio: parsed });
+  }
+
+  async function handleSaveDetails(itemId) {
+    const nombre = editDraft.nombre.trim();
+    const parsedPrecio = parseFloat(editDraft.precio);
+    if (!nombre) {
+      alert("El título / nombre no puede estar vacío");
+      return;
+    }
+    if (!editDraft.seccion) {
+      alert("Selecciona una sección");
+      return;
+    }
+    if (Number.isNaN(parsedPrecio) || parsedPrecio < 0) {
+      alert("Ingresa un precio válido");
+      return;
+    }
+    await savePayload(itemId, {
+      seccion: editDraft.seccion,
+      nombre,
+      descripcion: editDraft.descripcion.trim() || null,
+      precio: parsedPrecio,
+      orden: parseInt(editDraft.orden, 10) || 0,
+    });
   }
 
   async function handleDelete(itemId) {
@@ -139,7 +202,7 @@ export default function AdminCardapio() {
     <div style={{ padding: "24px 16px", maxWidth: 700, margin: "0 auto" }}>
       <h2 style={{ color: "#005740", marginBottom: 4 }}>🍹 Admin Cardapio</h2>
       <p style={{ color: "#666", marginBottom: 16, fontSize: 13 }}>
-        Editá los precios del menú digital. Los cambios se reflejan inmediatamente en los links públicos.
+        Editá títulos, descripciones, precios, secciones o el orden del menú digital. Los cambios se reflejan inmediatamente en los links públicos.
       </p>
 
       {/* Links públicos */}
@@ -179,7 +242,7 @@ export default function AdminCardapio() {
         {["alcohol", "sin_alcohol"].map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => { setTab(t); setEditingId(null); }}
             style={{
               padding: "8px 20px",
               borderRadius: 20,
@@ -211,55 +274,215 @@ export default function AdminCardapio() {
             }}>
               {sec}
             </div>
-            {secItems.map((item) => (
-              <div
-                key={item.id}
-                style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  background: "#f9f9f9", borderRadius: 8, padding: "10px 12px",
-                  marginBottom: 6, border: "1px solid #eee",
-                }}
-              >
-                <div style={{ flex: 1, fontSize: 13, color: "#222" }}>
-                  <div style={{ fontWeight: 600 }}>{item.nombre}</div>
-                  {item.descripcion && <div style={{ fontSize: 11, color: "#888" }}>{item.descripcion}</div>}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: "#555" }}>R$</span>
-                  <input
-                    type="number"
-                    value={editValues[item.id] ?? item.precio}
-                    onChange={(e) => setEditValues((p) => ({ ...p, [item.id]: e.target.value }))}
-                    style={{
-                      width: 70, padding: "6px 8px", borderRadius: 6,
-                      border: "1px solid #ccc", fontSize: 14, fontWeight: 700,
-                      textAlign: "right",
+            {secItems.map((item) => {
+              const isEditing = editingId === item.id;
+              const isSaved = savedId === item.id;
+
+              if (isEditing) {
+                return (
+                  <div
+                    key={item.id}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") cancelEdit();
                     }}
-                  />
-                  <button
-                    onClick={() => handleSave(item.id)}
-                    disabled={saving[item.id]}
                     style={{
-                      background: "#005740", color: "#FFDE5B",
-                      border: "none", borderRadius: 6, padding: "6px 12px",
-                      fontWeight: 700, fontSize: 12, cursor: "pointer",
+                      background: "#fff",
+                      borderRadius: 10,
+                      padding: "12px 14px",
+                      marginBottom: 8,
+                      border: "2px solid #005740",
+                      boxShadow: "0 2px 8px rgba(0,87,64,0.08)",
                     }}
                   >
-                    {saving[item.id] ? "..." : "Guardar"}
-                  </button>
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    style={{
-                      background: "#ff4444", color: "#fff",
-                      border: "none", borderRadius: 6, padding: "6px 10px",
-                      fontWeight: 700, fontSize: 12, cursor: "pointer",
-                    }}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div>
+                        <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#005740", marginBottom: 3 }}>
+                          Título / Nombre
+                        </label>
+                        <input
+                          type="text"
+                          value={editDraft.nombre}
+                          onChange={(e) => setEditDraft((p) => ({ ...p, nombre: e.target.value }))}
+                          onKeyDown={(e) => e.key === "Enter" && handleSaveDetails(item.id)}
+                          placeholder="Nombre del item"
+                          style={{
+                            width: "100%", padding: "7px 10px", borderRadius: 6,
+                            border: "1px solid #ccc", fontSize: 13, fontWeight: 600,
+                            boxSizing: "border-box",
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#555", marginBottom: 3 }}>
+                          Descripción (opcional)
+                        </label>
+                        <input
+                          type="text"
+                          value={editDraft.descripcion}
+                          onChange={(e) => setEditDraft((p) => ({ ...p, descripcion: e.target.value }))}
+                          onKeyDown={(e) => e.key === "Enter" && handleSaveDetails(item.id)}
+                          placeholder="Ej: Recarga R$ 60 (dejar vacío para quitar)"
+                          style={{
+                            width: "100%", padding: "7px 10px", borderRadius: 6,
+                            border: "1px solid #ccc", fontSize: 13,
+                            boxSizing: "border-box",
+                          }}
+                        />
+                      </div>
+
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
+                        <div style={{ flex: "1 1 160px" }}>
+                          <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#555", marginBottom: 3 }}>
+                            Sección
+                          </label>
+                          <select
+                            value={editDraft.seccion}
+                            onChange={(e) => setEditDraft((p) => ({ ...p, seccion: e.target.value }))}
+                            style={{
+                              width: "100%", padding: "7px 8px", borderRadius: 6,
+                              border: "1px solid #ccc", fontSize: 13, background: "#fff",
+                            }}
+                          >
+                            {secciones.map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+
+                        <div style={{ width: 100 }}>
+                          <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#555", marginBottom: 3 }}>
+                            Precio R$
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={editDraft.precio}
+                            onChange={(e) => setEditDraft((p) => ({ ...p, precio: e.target.value }))}
+                            onKeyDown={(e) => e.key === "Enter" && handleSaveDetails(item.id)}
+                            style={{
+                              width: "100%", padding: "7px 8px", borderRadius: 6,
+                              border: "1px solid #ccc", fontSize: 13, fontWeight: 700,
+                              textAlign: "right", boxSizing: "border-box",
+                            }}
+                          />
+                        </div>
+
+                        <div style={{ width: 75 }}>
+                          <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#555", marginBottom: 3 }}>
+                            Orden
+                          </label>
+                          <input
+                            type="number"
+                            value={editDraft.orden}
+                            onChange={(e) => setEditDraft((p) => ({ ...p, orden: e.target.value }))}
+                            onKeyDown={(e) => e.key === "Enter" && handleSaveDetails(item.id)}
+                            style={{
+                              width: "100%", padding: "7px 8px", borderRadius: 6,
+                              border: "1px solid #ccc", fontSize: 13,
+                              textAlign: "right", boxSizing: "border-box",
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                        <button
+                          onClick={cancelEdit}
+                          disabled={saving[item.id]}
+                          style={{
+                            background: "#e5e7eb", color: "#333",
+                            border: "none", borderRadius: 6, padding: "7px 12px",
+                            fontWeight: 600, fontSize: 12, cursor: "pointer",
+                          }}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          onClick={() => handleSaveDetails(item.id)}
+                          disabled={saving[item.id]}
+                          style={{
+                            background: "#005740", color: "#FFDE5B",
+                            border: "none", borderRadius: 6, padding: "7px 14px",
+                            fontWeight: 700, fontSize: 12, cursor: "pointer",
+                          }}
+                        >
+                          {saving[item.id] ? "Guardando..." : "Guardar cambios"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
+                    background: "#f9f9f9", borderRadius: 8, padding: "10px 12px",
+                    marginBottom: 6, border: "1px solid #eee",
+                  }}
+                >
+                  <div
+                    onClick={() => startEdit(item)}
+                    title="Click para editar título, descripción o sección"
+                    style={{ flex: "1 1 200px", fontSize: 13, color: "#222", cursor: "pointer" }}
                   >
-                    ✕
-                  </button>
+                    <div style={{ fontWeight: 600 }}>{item.nombre}</div>
+                    {item.descripcion && <div style={{ fontSize: 11, color: "#888" }}>{item.descripcion}</div>}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "#555" }}>R$</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={editValues[item.id] ?? item.precio}
+                      onChange={(e) => setEditValues((p) => ({ ...p, [item.id]: e.target.value }))}
+                      style={{
+                        width: 70, padding: "6px 8px", borderRadius: 6,
+                        border: "1px solid #ccc", fontSize: 14, fontWeight: 700,
+                        textAlign: "right",
+                      }}
+                    />
+                    <button
+                      onClick={() => handleSave(item.id)}
+                      disabled={saving[item.id]}
+                      style={{
+                        background: isSaved ? "#4BB61E" : "#005740",
+                        color: isSaved ? "#fff" : "#FFDE5B",
+                        border: "none", borderRadius: 6, padding: "6px 12px",
+                        fontWeight: 700, fontSize: 12, cursor: "pointer",
+                      }}
+                    >
+                      {saving[item.id] ? "..." : isSaved ? "✓ Guardado" : "Guardar"}
+                    </button>
+                    <button
+                      onClick={() => startEdit(item)}
+                      title="Editar título, descripción o sección"
+                      style={{
+                        background: "#eef2f7", color: "#005740",
+                        border: "1px solid #cbd5e1", borderRadius: 6, padding: "6px 10px",
+                        fontWeight: 700, fontSize: 12, cursor: "pointer",
+                      }}
+                    >
+                      ✏️ Editar
+                    </button>
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      title="Eliminar item"
+                      style={{
+                        background: "#ff4444", color: "#fff",
+                        border: "none", borderRadius: 6, padding: "6px 10px",
+                        fontWeight: 700, fontSize: 12, cursor: "pointer",
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       })}

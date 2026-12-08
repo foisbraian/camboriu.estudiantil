@@ -33,6 +33,7 @@ class ItemOut(BaseModel):
 
 
 class ItemUpdate(BaseModel):
+    seccion: Optional[str] = None
     precio: Optional[float] = None
     nombre: Optional[str] = None
     descripcion: Optional[str] = None
@@ -130,7 +131,20 @@ def update_item(item_id: int, body: ItemUpdate, db: Session = Depends(get_db), x
     item = db.query(models.ItemCardapio).filter(models.ItemCardapio.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Item no encontrado")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    updates = body.model_dump(exclude_unset=True)
+    if "nombre" in updates:
+        nombre = (updates["nombre"] or "").strip()
+        if not nombre:
+            raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
+        updates["nombre"] = nombre
+    if "seccion" in updates:
+        seccion = (updates["seccion"] or "").strip()
+        if not seccion:
+            raise HTTPException(status_code=400, detail="La sección no puede estar vacía")
+        updates["seccion"] = seccion
+    if "descripcion" in updates and updates["descripcion"] is not None:
+        updates["descripcion"] = updates["descripcion"].strip() or None
+    for field, value in updates.items():
         setattr(item, field, value)
     db.commit()
     db.refresh(item)
@@ -141,7 +155,13 @@ def update_item(item_id: int, body: ItemUpdate, db: Session = Depends(get_db), x
 def create_item(body: ItemCreate, db: Session = Depends(get_db), x_admin_token: str = Header(default="")):
     """Admin: crea un nuevo item en el cardapio."""
     require_admin(x_admin_token)
-    item = models.ItemCardapio(**body.model_dump())
+    data = body.model_dump()
+    data["nombre"] = data["nombre"].strip()
+    if not data["nombre"]:
+        raise HTTPException(status_code=400, detail="El nombre no puede estar vacío")
+    if data.get("descripcion") is not None:
+        data["descripcion"] = data["descripcion"].strip() or None
+    item = models.ItemCardapio(**data)
     db.add(item)
     db.commit()
     db.refresh(item)
