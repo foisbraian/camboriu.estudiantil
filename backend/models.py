@@ -121,7 +121,8 @@ class Grupo(Base):
     disco_opcional_guias = Column(Integer, nullable=True)
 
     empresa = relationship("Empresa", back_populates="grupos")
-    asignaciones = relationship("Asignacion", back_populates="grupo")
+    asignaciones = relationship("Asignacion", back_populates="grupo", cascade="all, delete-orphan")
+    anotacion = relationship("AnotacionGrupo", back_populates="grupo", uselist=False, cascade="all, delete-orphan")
 
 
 
@@ -218,7 +219,7 @@ class Asignacion(Base):
 
     grupo = relationship("Grupo", back_populates="asignaciones")
     fecha_evento = relationship("FechaEvento", back_populates="asignaciones")
-    vouchers = relationship("Voucher", back_populates="asignacion")
+    vouchers = relationship("Voucher", back_populates="asignacion", cascade="all, delete-orphan")
 
 
 # =============================
@@ -522,7 +523,7 @@ class AnotacionGrupo(Base):
     # Última actualización
     actualizado_en = Column(String, nullable=True)
 
-    grupo = relationship("Grupo", backref="anotacion", uselist=False)
+    grupo = relationship("Grupo", back_populates="anotacion")
     hoteles = relationship(
         "HotelGrupoSegmento",
         back_populates="anotacion",

@@ -146,10 +146,19 @@ def eliminar_empresa(empresa_id: int, db: Session = Depends(get_db)):
 
     grupo_ids = [gid for (gid,) in db.query(models.Grupo.id).filter(models.Grupo.empresa_id == empresa_id).all()]
     if grupo_ids:
+        anotacion_ids = [aid for (aid,) in db.query(models.AnotacionGrupo.id).filter(models.AnotacionGrupo.grupo_id.in_(grupo_ids)).all()]
+        if anotacion_ids:
+            comida_ids = [cid for (cid,) in db.query(models.ComidaGrupo.id).filter(models.ComidaGrupo.anotacion_id.in_(anotacion_ids)).all()]
+            if comida_ids:
+                db.query(models.Voucher).filter(models.Voucher.comida_id.in_(comida_ids)).delete(synchronize_session=False)
+                db.query(models.ComidaGrupo).filter(models.ComidaGrupo.id.in_(comida_ids)).delete(synchronize_session=False)
+            db.query(models.HotelGrupoSegmento).filter(models.HotelGrupoSegmento.anotacion_id.in_(anotacion_ids)).delete(synchronize_session=False)
+            db.query(models.AnotacionGrupo).filter(models.AnotacionGrupo.id.in_(anotacion_ids)).delete(synchronize_session=False)
         asignacion_ids = [aid for (aid,) in db.query(models.Asignacion.id).filter(models.Asignacion.grupo_id.in_(grupo_ids)).all()]
         if asignacion_ids:
             db.query(models.Voucher).filter(models.Voucher.asignacion_id.in_(asignacion_ids)).delete(synchronize_session=False)
             db.query(models.Asignacion).filter(models.Asignacion.id.in_(asignacion_ids)).delete(synchronize_session=False)
+        db.query(models.AsistenciaReal).filter(models.AsistenciaReal.grupo_id.in_(grupo_ids)).delete(synchronize_session=False)
         db.query(models.Grupo).filter(models.Grupo.id.in_(grupo_ids)).delete(synchronize_session=False)
 
     db.query(models.AsistenciaReal).filter(models.AsistenciaReal.empresa_id == empresa_id).delete(synchronize_session=False)

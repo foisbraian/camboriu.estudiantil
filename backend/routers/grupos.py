@@ -129,7 +129,8 @@ def eliminar_grupo(grupo_id: int, db: Session = Depends(get_db)):
     if not grupo:
         from fastapi import HTTPException
         raise HTTPException(404, "Grupo no encontrado")
-    
+
+    db.query(models.AsistenciaReal).filter(models.AsistenciaReal.grupo_id == grupo_id).delete(synchronize_session=False)
     db.delete(grupo)
     db.commit()
     return {"ok": True}
