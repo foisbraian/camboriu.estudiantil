@@ -1625,7 +1625,10 @@ def calendario_portal(codigo_acceso: str, db: Session = Depends(get_db)):
                 "extendedProps": {
                     "tipo": "global_readonly",
                     "nombre_evento": f.evento.nombre,
-                    "evento_tipo": f.evento.tipo.upper()
+                    "evento_tipo": f.evento.tipo.upper(),
+                    "con_alcohol": bool(f.con_alcohol),
+                    "es_mix_evento": bool(es_mix),
+                    "es_privado": bool(f.es_privado),
                 }
             })
 
