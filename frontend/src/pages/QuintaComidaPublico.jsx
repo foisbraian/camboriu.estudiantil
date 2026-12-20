@@ -92,7 +92,7 @@ function construirTextoWhatsApp(data, empresasFiltradas) {
     )})`,
   ];
   if (data.resumen_dia.total_celiacos > 0) {
-    lineas.push(`⚠️ *Celíacos reportados: ${data.resumen_dia.total_celiacos}*`);
+    lineas.push(`⚠️ *Comidas especiales:* ${data.resumen_dia.total_celiacos} celíaco(s)`);
   }
   lineas.push("");
 
@@ -111,7 +111,7 @@ function construirTextoWhatsApp(data, empresasFiltradas) {
         );
       }
       if (g.tiene_restriccion) {
-        lineas.push(`   ⚠️ Dietas: ${formatRestriccionCorta(g.cantidad_celiacos, g.restricciones_alimentarias)}`);
+        lineas.push(`   ⚠️ Comida especial: ${formatRestriccionCorta(g.cantidad_celiacos, g.restricciones_alimentarias)}`);
       }
       if (g.discos_hoy.length > 0) {
         const dTxt = g.discos_hoy
@@ -367,7 +367,7 @@ export default function QuintaComidaPublico() {
             <div>
               <h1 className="qc-title">{data?.link_nombre || "Quinta Comida"}</h1>
               <p className="qc-subtitle">
-                Agenda operativa diaria · Empresas, PAX, celíacos, discoteca, hotel y contacto
+                Agenda operativa diaria · Empresas, PAX, comidas especiales, discoteca, hotel y contacto
               </p>
             </div>
           </div>
@@ -493,7 +493,7 @@ export default function QuintaComidaPublico() {
                     {d.tiene_restricciones && (
                       <span
                         className="qc-day-dot"
-                        title="Hay celíacos o restricciones alimentarias este día"
+                        title="Hay comidas especiales este día"
                       />
                     )}
                     <span className="qc-day-dow">
@@ -538,16 +538,16 @@ export default function QuintaComidaPublico() {
                 </div>
               </div>
               <div className={`qc-kpi ${resumen.total_celiacos > 0 || resumen.grupos_con_restricciones > 0 ? "alert" : ""}`}>
-                <div className="qc-kpi-label">Celíacos / Dietas</div>
+                <div className="qc-kpi-label">Comidas especiales</div>
                 <div className="qc-kpi-val">
-                  {resumen.total_celiacos > 0 ? `⚠️ ${resumen.total_celiacos}` : "0"}
+                  {resumen.total_celiacos > 0 ? `⚠️ ${resumen.total_celiacos}` : resumen.grupos_con_restricciones > 0 ? `⚠️ ${resumen.grupos_con_restricciones}` : "0"}
                 </div>
                 <div className="qc-kpi-sub">
                   {resumen.grupos_con_restricciones > 0
                     ? `${resumen.grupos_con_restricciones} ${
-                        resumen.grupos_con_restricciones === 1 ? "grupo con dieta especial" : "grupos con dietas especiales"
+                        resumen.grupos_con_restricciones === 1 ? "grupo con comida especial" : "grupos con comidas especiales"
                       }`
-                    : "Sin restricciones reportadas"}
+                    : "Sin comidas especiales reportadas"}
                 </div>
               </div>
             </section>
@@ -592,7 +592,7 @@ export default function QuintaComidaPublico() {
                   className={`qc-chip alert ${soloDietas ? "active" : ""}`}
                   onClick={() => setSoloDietas((v) => !v)}
                 >
-                  🌾 Solo celíacos / dietas
+                  🌾 Solo comidas especiales
                 </button>
                 <button
                   type="button"
@@ -757,7 +757,7 @@ export default function QuintaComidaPublico() {
                             {/* Alerta destacada de celíacos / restricciones */}
                             {g.tiene_restriccion && (
                               <div className="qc-diet-banner">
-                                <span>🌾 ATENCIÓN DIETA ESPECIAL:</span>
+                                <span>🌾 COMIDA ESPECIAL:</span>
                                 <span className="qc-diet-detail">
                                   {formatRestriccionCorta(
                                     g.cantidad_celiacos,
@@ -948,7 +948,7 @@ export default function QuintaComidaPublico() {
                   className={`qc-chip alert ${soloDietas ? "active" : ""}`}
                   onClick={() => setSoloDietas((v) => !v)}
                 >
-                  🌾 Solo celíacos / dietas
+                  🌾 Solo comidas especiales
                 </button>
                 <label
                   style={{

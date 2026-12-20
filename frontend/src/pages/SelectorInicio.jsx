@@ -155,7 +155,7 @@ export default function SelectorInicio() {
         },
         {
             title: "🍽️ Quinta Comida",
-            desc: "Link especial para proveedores con empresas del día, PAX, celíacos, hotel, disco y contacto.",
+            desc: "Link especial para proveedores con empresas del día, PAX, comidas especiales, hotel, disco y contacto.",
             path: "/admin/quinta-comida",
             color: "#e11d48",
         },

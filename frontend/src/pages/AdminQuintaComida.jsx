@@ -454,7 +454,7 @@ export default function AdminQuintaComida() {
             <div className="qc-kpi-sub">con fecha futura</div>
           </div>
           <div className={`qc-kpi ${gruposData.con_restricciones > 0 ? "alert" : ""}`}>
-            <div className="qc-kpi-label">Con celíacos / dietas</div>
+            <div className="qc-kpi-label">Comidas especiales</div>
             <div className="qc-kpi-val">{gruposData.con_restricciones}</div>
             <div className="qc-kpi-sub">grupos marcados</div>
           </div>
@@ -480,7 +480,7 @@ export default function AdminQuintaComida() {
         <input
           type="search"
           className="qc-search"
-          placeholder="🔍 Buscar empresa, grupo, hotel o dieta..."
+          placeholder="🔍 Buscar empresa, grupo, hotel o comida especial..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
         />
@@ -490,7 +490,7 @@ export default function AdminQuintaComida() {
             { id: "activa_hoy", label: "Activos hoy" },
             { id: "proxima", label: "Próximos" },
             { id: "finalizada", label: "Finalizados" },
-            { id: "alertas", label: "Con dietas / faltantes" },
+            { id: "alertas", label: "Comidas especiales / faltantes" },
           ].map((f) => (
             <button
               key={f.id}
@@ -546,7 +546,7 @@ export default function AdminQuintaComida() {
                 <th style={{ padding: "12px 14px" }}>Empresa / Grupo</th>
                 <th style={{ padding: "12px 14px" }}>Estadía</th>
                 <th style={{ padding: "12px 14px" }}>PAX</th>
-                <th style={{ padding: "12px 14px" }}>Celíacos / Dietas</th>
+                <th style={{ padding: "12px 14px" }}>Comidas especiales</th>
                 <th style={{ padding: "12px 14px" }}>Hotel</th>
                 <th style={{ padding: "12px 14px" }}>Contacto</th>
                 <th style={{ padding: "12px 14px", textAlign: "right" }}>Acciones</th>
