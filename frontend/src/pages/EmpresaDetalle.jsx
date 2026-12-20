@@ -341,6 +341,10 @@ export default function EmpresaDetalle() {
     quinta_comida_acceso: false,
     multiparque_acceso: false,
     parador_acceso: false,
+    cantidad_celiacos: 0,
+    restricciones_alimentarias: "",
+    notas_quinta_comida: "",
+    contacto_grupo: "",
   });
 
   const [editingGroup, setEditingGroup] = useState(null);
@@ -379,6 +383,10 @@ export default function EmpresaDetalle() {
     quinta_comida_acceso: false,
     multiparque_acceso: false,
     parador_acceso: false,
+    cantidad_celiacos: 0,
+    restricciones_alimentarias: "",
+    notas_quinta_comida: "",
+    contacto_grupo: "",
   });
 
 
@@ -433,6 +441,10 @@ export default function EmpresaDetalle() {
 
     await api.post("/grupos", {
       ...form,
+      cantidad_celiacos: parseInt(form.cantidad_celiacos || 0, 10) || 0,
+      restricciones_alimentarias: form.restricciones_alimentarias?.trim() || null,
+      notas_quinta_comida: form.notas_quinta_comida?.trim() || null,
+      contacto_grupo: form.contacto_grupo?.trim() || null,
       disco_opcional_estudiantes: hasOpcDesglose ? (parseOptInt(form.disco_opcional_estudiantes) ?? 0) : null,
       disco_opcional_padres: hasOpcDesglose ? (parseOptInt(form.disco_opcional_padres) ?? 0) : null,
       disco_opcional_guias: hasOpcDesglose ? (parseOptInt(form.disco_opcional_guias) ?? 0) : null,
@@ -473,6 +485,10 @@ export default function EmpresaDetalle() {
       quinta_comida_acceso: false,
       multiparque_acceso: false,
       parador_acceso: false,
+      cantidad_celiacos: 0,
+      restricciones_alimentarias: "",
+      notas_quinta_comida: "",
+      contacto_grupo: "",
     });
 
     cargar();
@@ -513,6 +529,10 @@ export default function EmpresaDetalle() {
       quinta_comida_acceso: g.quinta_comida_acceso || false,
       multiparque_acceso: g.multiparque_acceso || false,
       parador_acceso: g.parador_acceso || false,
+      cantidad_celiacos: g.cantidad_celiacos ?? 0,
+      restricciones_alimentarias: g.restricciones_alimentarias || "",
+      notas_quinta_comida: g.notas_quinta_comida || "",
+      contacto_grupo: g.contacto_grupo || "",
     });
   }
 
@@ -530,6 +550,10 @@ export default function EmpresaDetalle() {
       const hasOpcDesglose = hasOpc && (editForm.disco_opcional_estudiantes !== "" || editForm.disco_opcional_padres !== "" || editForm.disco_opcional_guias !== "");
       await api.put(`/grupos/${editingGroup.id}`, {
         ...editForm,
+        cantidad_celiacos: parseInt(editForm.cantidad_celiacos || 0, 10) || 0,
+        restricciones_alimentarias: editForm.restricciones_alimentarias?.trim() || null,
+        notas_quinta_comida: editForm.notas_quinta_comida?.trim() || null,
+        contacto_grupo: editForm.contacto_grupo?.trim() || null,
         disco_opcional_estudiantes: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_estudiantes) ?? 0) : null,
         disco_opcional_padres: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_padres) ?? 0) : null,
         disco_opcional_guias: hasOpcDesglose ? (parseOptInt(editForm.disco_opcional_guias) ?? 0) : null,
@@ -1130,6 +1154,55 @@ export default function EmpresaDetalle() {
             <label><input type="checkbox" checked={form.multiparque_acceso} onChange={(e) => set("multiparque_acceso", e.target.checked)} /> Multiparque</label>
             <label><input type="checkbox" checked={form.parador_acceso} onChange={(e) => set("parador_acceso", e.target.checked)} /> Parador</label>
           </div>
+          {form.quinta_comida_acceso && (
+            <div style={{ marginTop: 10, padding: 10, background: "#fff1f2", border: "1px solid #fecdd3", borderRadius: 6, display: "grid", gap: 8 }}>
+              <strong style={{ fontSize: "0.85rem", color: "#9f1239" }}>🍽️ Datos para proveedores de Quinta Comida</strong>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
+                <label style={{ fontSize: "0.8rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                  🌾 Celíacos
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.cantidad_celiacos}
+                    onChange={(e) => set("cantidad_celiacos", e.target.value)}
+                    style={{ padding: 5 }}
+                  />
+                </label>
+                <label style={{ fontSize: "0.8rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                  Otras restricciones / dietas
+                  <input
+                    type="text"
+                    placeholder="Ej: 2 vegetarianos, 1 sin lactosa"
+                    value={form.restricciones_alimentarias}
+                    onChange={(e) => set("restricciones_alimentarias", e.target.value)}
+                    style={{ padding: 5 }}
+                  />
+                </label>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <label style={{ fontSize: "0.8rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                  📞 Contacto del grupo (opcional)
+                  <input
+                    type="text"
+                    placeholder="Si es distinto al de la empresa"
+                    value={form.contacto_grupo}
+                    onChange={(e) => set("contacto_grupo", e.target.value)}
+                    style={{ padding: 5 }}
+                  />
+                </label>
+                <label style={{ fontSize: "0.8rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                  📝 Nota para proveedores (opcional)
+                  <input
+                    type="text"
+                    placeholder="Ej: Entregar separado los celíacos"
+                    value={form.notas_quinta_comida}
+                    onChange={(e) => set("notas_quinta_comida", e.target.value)}
+                    style={{ padding: 5 }}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
         </fieldset>
 
         <button>Crear grupo</button>
@@ -1187,6 +1260,11 @@ export default function EmpresaDetalle() {
             {g.quinta_comida_acceso && (
               <span style={{ marginLeft: 6, background: "#ecfdf5", color: "#047857", border: "1px solid #6ee7b7", padding: "1px 6px", borderRadius: 4, fontSize: "0.75rem", fontWeight: 700 }}>
                 🍔 5ta Comida
+              </span>
+            )}
+            {(g.cantidad_celiacos > 0) && (
+              <span style={{ marginLeft: 6, background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", padding: "1px 6px", borderRadius: 4, fontSize: "0.75rem", fontWeight: 700 }}>
+                🌾 {g.cantidad_celiacos} {g.cantidad_celiacos === 1 ? "celíaco" : "celíacos"}
               </span>
             )}
             {g.zacarias_ultimo_dia && (
@@ -1328,6 +1406,53 @@ export default function EmpresaDetalle() {
                   <label><input type="checkbox" checked={editForm.multiparque_acceso || false} onChange={e => setEdit("multiparque_acceso", e.target.checked)} /> Multiparque</label>
                   <label><input type="checkbox" checked={editForm.parador_acceso || false} onChange={e => setEdit("parador_acceso", e.target.checked)} /> Parador</label>
                 </div>
+                {editForm.quinta_comida_acceso && (
+                  <div style={{ marginTop: 8, padding: 8, background: "#fff1f2", border: "1px solid #fecdd3", borderRadius: 6, display: "grid", gap: 6 }}>
+                    <strong style={{ fontSize: "0.8rem", color: "#9f1239" }}>🍽️ Datos Quinta Comida (proveedores)</strong>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 6 }}>
+                      <label style={{ fontSize: "0.78rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                        🌾 Celíacos
+                        <input
+                          type="number"
+                          min={0}
+                          value={editForm.cantidad_celiacos}
+                          onChange={e => setEdit("cantidad_celiacos", e.target.value)}
+                          style={{ padding: 4 }}
+                        />
+                      </label>
+                      <label style={{ fontSize: "0.78rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                        Otras restricciones
+                        <input
+                          type="text"
+                          placeholder="Ej: 2 vegetarianos, 1 sin lactosa"
+                          value={editForm.restricciones_alimentarias}
+                          onChange={e => setEdit("restricciones_alimentarias", e.target.value)}
+                          style={{ padding: 4 }}
+                        />
+                      </label>
+                    </div>
+                    <label style={{ fontSize: "0.78rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                      📞 Contacto del grupo (opcional)
+                      <input
+                        type="text"
+                        placeholder="Si es distinto al de la empresa"
+                        value={editForm.contacto_grupo}
+                        onChange={e => setEdit("contacto_grupo", e.target.value)}
+                        style={{ padding: 4 }}
+                      />
+                    </label>
+                    <label style={{ fontSize: "0.78rem", display: "flex", flexDirection: "column", gap: 2 }}>
+                      📝 Nota para proveedores (opcional)
+                      <input
+                        type="text"
+                        placeholder="Ej: Entregar separado los celíacos"
+                        value={editForm.notas_quinta_comida}
+                        onChange={e => setEdit("notas_quinta_comida", e.target.value)}
+                        style={{ padding: 4 }}
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 }}>

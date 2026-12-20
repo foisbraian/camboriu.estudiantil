@@ -105,6 +105,12 @@ class Grupo(Base):
     multiparque_acceso = Column(Boolean, default=False)
     parador_acceso = Column(Boolean, default=False)
 
+    # Datos operativos Quinta Comida / restricciones alimentarias
+    cantidad_celiacos = Column(Integer, default=0)
+    restricciones_alimentarias = Column(String, nullable=True)
+    notas_quinta_comida = Column(String, nullable=True)
+    contacto_grupo = Column(String, nullable=True)
+
     pagantes_finales_surf = Column(Integer, nullable=True)
     pagantes_finales_unipraias = Column(Integer, nullable=True)
     pagantes_finales_beto = Column(Integer, nullable=True)
@@ -499,6 +505,21 @@ class LinkPersonalizado(Base):
     creado_en = Column(String, nullable=True)
 
     empresa = relationship("Empresa", back_populates="links_personalizados")
+
+
+# =============================
+# LINK ESPECIAL PARA PROVEEDORES DE QUINTA COMIDA
+# =============================
+
+class LinkQuintaComida(Base):
+    __tablename__ = "links_quinta_comida"
+
+    id = Column(Integer, primary_key=True)
+    token = Column(String, unique=True, index=True, default=lambda: secrets.token_urlsafe(12))
+    nombre = Column(String, nullable=False, default="Proveedores Quinta Comida")
+    activo = Column(Boolean, default=True)
+    creado_en = Column(String, nullable=True)
+    actualizado_en = Column(String, nullable=True)
 
 
 # =============================

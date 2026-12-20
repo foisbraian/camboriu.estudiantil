@@ -77,6 +77,10 @@ def upgrade_db():
         "ALTER TABLE eventos ADD COLUMN maps_url VARCHAR",
         "ALTER TABLE comidas_grupo ADD COLUMN ubicacion VARCHAR",
         "ALTER TABLE comidas_grupo ADD COLUMN maps_url VARCHAR",
+        "ALTER TABLE grupos ADD COLUMN cantidad_celiacos INTEGER DEFAULT 0",
+        "ALTER TABLE grupos ADD COLUMN restricciones_alimentarias VARCHAR",
+        "ALTER TABLE grupos ADD COLUMN notas_quinta_comida VARCHAR",
+        "ALTER TABLE grupos ADD COLUMN contacto_grupo VARCHAR",
     ]
     for sql in migraciones:
         try:

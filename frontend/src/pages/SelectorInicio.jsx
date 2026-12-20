@@ -153,10 +153,16 @@ export default function SelectorInicio() {
             path: "/asistencias-reales",
             color: "#6366f1",
         },
+        {
+            title: "🍽️ Quinta Comida",
+            desc: "Link especial para proveedores con empresas del día, PAX, celíacos, hotel, disco y contacto.",
+            path: "/admin/quinta-comida",
+            color: "#e11d48",
+        },
     ];
 
     const cards = isEquipo 
-        ? allCards.filter(c => c.path === "/calendario" || c.path === "/panel/validar" || c.path === "/vouchers/planilla" || c.path === "/asistencias-reales")
+        ? allCards.filter(c => c.path === "/calendario" || c.path === "/panel/validar" || c.path === "/vouchers/planilla" || c.path === "/asistencias-reales" || c.path === "/admin/quinta-comida")
         : allCards;
 
     return (

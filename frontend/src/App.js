@@ -29,6 +29,8 @@ import CardapioSinAlcohol from "./pages/CardapioSinAlcohol";
 import AdminCardapio from "./pages/AdminCardapio";
 import ControlConsumosEmpresa from "./pages/ControlConsumosEmpresa";
 import AsistenciaReal from "./pages/AsistenciaReal";
+import QuintaComidaPublico from "./pages/QuintaComidaPublico";
+import AdminQuintaComida from "./pages/AdminQuintaComida";
 
 const hasStoredRole = (role) => {
   const storedRole = localStorage.getItem("auth_role");
@@ -99,6 +101,7 @@ export default function App() {
           <Route path="/vouchers/planilla" element={<VouchersPlanilla />} />
           <Route path="/panel/validar" element={<ValidarQR />} />
           <Route path="/asistencias-reales" element={<AsistenciaReal />} />
+          <Route path="/admin/quinta-comida" element={<AdminQuintaComida />} />
         </Route>
 
         {/* Resto de rutas solo para admin */}
@@ -127,6 +130,7 @@ export default function App() {
         <Route path="/vouchers/:codigo" element={<VouchersEmpresa />} />
         <Route path="/control-consumos/:codigo" element={<ControlConsumosEmpresa />} />
         <Route path="/acta-consumos/:codigo" element={<ControlConsumosEmpresa />} />
+        <Route path="/quinta-comida/:token" element={<QuintaComidaPublico />} />
 
         {/* Catch-all to root */}
         <Route path="*" element={<Navigate to="/" replace />} />

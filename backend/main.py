@@ -24,6 +24,7 @@ from routers import (
     notifications,
     cardapio,
     asistencias_reales,
+    quinta_comida,
 )
 import models
 from database import engine
@@ -152,6 +153,7 @@ app.include_router(anotaciones_grupo.router)
 app.include_router(notifications.router)
 app.include_router(cardapio.router)
 app.include_router(asistencias_reales.router)
+app.include_router(quinta_comida.router)
 
 # Conector de Claude (solo lectura). Se activa con la variable de entorno MCP_TOKEN.
 montar_conector(app)

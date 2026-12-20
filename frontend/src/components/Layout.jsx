@@ -27,6 +27,7 @@ export default function Layout() {
         { label: "🤝 Proveedores", path: "/proveedores" },
         { label: "🧾 Planilla Vouchers", path: "/vouchers/planilla" },
         { label: "🌙 Planillas Boliches", path: "/asistencias-reales" },
+        { label: "🍽️ Quinta Comida", path: "/admin/quinta-comida" },
         { label: "📲 Validar QR", path: "/panel/validar" },
         { label: "🍹 Cardapio", path: "/admin/cardapio" },
     ];
@@ -35,7 +36,7 @@ export default function Layout() {
     if (role === "calendar") {
         navItems = NAV_ITEMS.filter((item) => item.path === "/calendario" || item.path === "/calendario-resumen");
     } else if (role === "equipo") {
-        navItems = NAV_ITEMS.filter((item) => ["/calendario", "/calendario-resumen", "/vouchers/planilla", "/asistencias-reales"].includes(item.path));
+        navItems = NAV_ITEMS.filter((item) => ["/calendario", "/calendario-resumen", "/vouchers/planilla", "/asistencias-reales", "/admin/quinta-comida"].includes(item.path));
         navItems.push({ label: "📲 Validar QR", path: "/validar" });
     }
 

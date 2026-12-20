@@ -12,6 +12,8 @@ def crear_grupo(data: schemas.GrupoCreate, db: Session = Depends(get_db)):
     data_dict["sunset_acceso"] = False
     if "parque_acceso" not in data_dict or data_dict["parque_acceso"] is None:
         data_dict["parque_acceso"] = False
+    if data_dict.get("cantidad_celiacos") is None:
+        data_dict["cantidad_celiacos"] = 0
     g = models.Grupo(**data_dict)
     db.add(g)
     db.commit()
@@ -118,6 +120,15 @@ def editar_grupo(grupo_id: int, data: schemas.GrupoUpdate, db: Session = Depends
     grupo.disco_opcional_estudiantes = data.disco_opcional_estudiantes
     grupo.disco_opcional_padres = data.disco_opcional_padres
     grupo.disco_opcional_guias = data.disco_opcional_guias
+
+    if "cantidad_celiacos" in data.model_fields_set:
+        grupo.cantidad_celiacos = data.cantidad_celiacos or 0
+    if "restricciones_alimentarias" in data.model_fields_set:
+        grupo.restricciones_alimentarias = data.restricciones_alimentarias
+    if "notas_quinta_comida" in data.model_fields_set:
+        grupo.notas_quinta_comida = data.notas_quinta_comida
+    if "contacto_grupo" in data.model_fields_set:
+        grupo.contacto_grupo = data.contacto_grupo
 
     db.commit()
     db.refresh(grupo)

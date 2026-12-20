@@ -73,6 +73,11 @@ class GrupoCreate(BaseModel):
     multiparque_acceso: bool = False
     parador_acceso: bool = False
 
+    cantidad_celiacos: int | None = 0
+    restricciones_alimentarias: str | None = None
+    notas_quinta_comida: str | None = None
+    contacto_grupo: str | None = None
+
     pagantes_finales_surf: int | None = None
     pagantes_finales_unipraias: int | None = None
     pagantes_finales_beto: int | None = None
@@ -561,3 +566,31 @@ class AsistenciaRealUpdate(BaseModel):
     total_real: int | None = None
     firmado_por: str | None = None
     observaciones: str | None = None
+
+
+# ========= QUINTA COMIDA (PROVEEDORES) =========
+
+class LinkQuintaComidaUpdate(BaseModel):
+    nombre: str | None = None
+    activo: bool | None = None
+
+
+class LinkQuintaComidaOut(BaseModel):
+    id: int
+    token: str
+    nombre: str
+    activo: bool
+    creado_en: str | None = None
+    actualizado_en: str | None = None
+
+    class Config:
+        from_attributes = True
+
+
+class QuintaComidaGrupoUpdate(BaseModel):
+    cantidad_celiacos: int | None = None
+    restricciones_alimentarias: str | None = None
+    notas_quinta_comida: str | None = None
+    contacto_grupo: str | None = None
+    pagantes_finales_quinta_comida: int | None = None
+    empresa_numero_contacto: str | None = None
